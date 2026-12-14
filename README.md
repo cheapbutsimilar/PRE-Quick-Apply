@@ -3,6 +3,9 @@
 **Raycast-style effect search & quick apply for Adobe Premiere Pro — plus a 1-click VFX Difference Checker (VFX 검수 원클릭 매크로).**
 
 [![CI](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml)
+[![Release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)
+
+> **Windows: [download the 1-click installer](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)** (`PRE-Quick-Apply_<version>_setup.exe`), run it, restart Premiere Pro. No registry edits, no admin rights. The panel then keeps itself up to date.
 
 Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interface is a restrained, native-feeling dark NLE UI: graphite surfaces, 1px hairlines, monochrome icons and a single selection blue.
 
@@ -18,11 +21,14 @@ Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interfac
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Design](#design)
 - [Compatibility](#compatibility)
+- [Install (1-click, Windows)](#install-1-click-windows)
+- [Updates](#updates)
 - [Quick start](#quick-start)
 - [Installing in Premiere Pro (debug mode)](#installing-in-premiere-pro-debug-mode)
 - [Usage guide](#usage-guide)
 - [Architecture](#architecture)
 - [Testing](#testing)
+- [Releasing](#releasing)
 - [Troubleshooting](#troubleshooting)
 - [Known limitations](#known-limitations)
 
@@ -61,7 +67,7 @@ Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interfac
 
 - `npm run dev` runs the **real `jsx/host.jsx`** in the browser against a simulated Premiere ExtendScript + QE DOM (`src/mock/`). The dev page shows a mock **Program Monitor**: it composites the timeline with CSS (`mix-blend-mode: difference`, crop, Levels gain, …), so you can see exactly what the macro does. It also shows a clickable timeline and a project panel.
 - CEP HMR mode (`npm run link -- --dev`) loads the Vite dev server inside Premiere.
-- 79 tests check `host.jsx` for ES3 compatibility, drive the macros against the simulated DOM, cover search ranking, round-trip the CEP bridge and exercise the UI end to end.
+- 129 tests check `host.jsx` for ES3 compatibility, drive the macros against the simulated DOM, cover search ranking, round-trip the CEP bridge, exercise the UI end to end, and validate the updater, the installer script and the release workflow.
 
 ---
 
@@ -121,6 +127,52 @@ The UI is built for CEP's Chromium: the bundle targets `chrome88` (CEP 11) and u
 
 ---
 
+## Install (1-click, Windows)
+
+1. Open the [latest release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest) and download **`PRE-Quick-Apply_<version>_setup.exe`**.
+2. Run it. It is a per-user installer, so there is no UAC prompt.
+3. Restart Premiere Pro, then open **Window ▸ Extensions ▸ PRE Quick Apply**.
+
+What the installer does:
+
+- Copies the extension to `%APPDATA%\Adobe\CEP\extensions\PRE-Quick-Apply` and replaces any previous version cleanly. It also removes the legacy `com.prequickapply.panel` folder. A dev junction made by `npm run link` is only unlinked; your checkout is never touched.
+- Sets `PlayerDebugMode = 1` under `HKCU\Software\Adobe\CSXS.9` … `CSXS.13` (Premiere 2019 → 2026), so the unsigned panel loads without manual registry edits.
+- Registers an uninstaller under **Settings ▸ Apps ▸ Installed apps ▸ PRE Quick Apply**. Uninstalling leaves `PlayerDebugMode` alone, because other extensions may rely on it.
+
+For unattended installs (IT deployment, or the in-panel updater):
+
+```bash
+PRE-Quick-Apply_1.2.3_setup.exe /S
+```
+
+```bash
+"%APPDATA%\Adobe\CEP\extensions\PRE-Quick-Apply\uninstall.exe" /S
+```
+
+**macOS / manual install.** Download `PRE-Quick-Apply_<version>_cep.zip` and unzip it into `~/Library/Application Support/Adobe/CEP/extensions/`, so that you get a `PRE-Quick-Apply` folder there. Then enable debug mode once (`npm run debug:enable`, or the `defaults write` commands [below](#installing-in-premiere-pro-debug-mode)) and restart Premiere.
+
+---
+
+## Updates
+
+The panel checks [GitHub Releases](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases) (`api.github.com/repos/cheapbutsimilar/PRE-Quick-Apply/releases/latest`) a few seconds after startup, **at most once every 12 hours**. It compares the latest release with its own version from `package.json`. Turn this off, or press **Check now**, in **Settings ▸ Updates**.
+
+When a newer version exists, a one-line strip appears under the tabs: `v1.3.0 available · Notes · Update · ✕`. **✕** hides that version; Settings still offers it.
+
+**Update** works like this, depending on where the panel runs:
+
+| Where | What 1-click Update does |
+|---|---|
+| CEP on Windows | Downloads `…_setup.exe` to `%TEMP%`, checks its SHA-256 against the release's `latest.json`, runs it silently (`/S`), then shows **Reload panel**. |
+| CEP on macOS | Downloads `…_cep.zip`, checks it, unpacks it with `ditto`, swaps the extension folder (rolling back on failure), then shows **Reload panel**. |
+| Dev checkout (`npm run link`) | Never overwritten. It opens the release page instead; update with `git pull && npm run build`. |
+| UXP / CEP without Node | Opens the download page in your browser. |
+| Browser dev mode (`npm run dev`) | Simulated: a fake next-minor release with fake progress, so you can preview the UI. Nothing is downloaded. |
+
+**Reload panel** also drops the old ExtendScript host, so the new `jsx/host.jsx` loads. Reopen the floating palette window if it is open. In-panel downloads need Node in CEP; the manifest enables it with `--enable-nodejs`.
+
+---
+
 ## Quick start
 
 ```bash
@@ -146,6 +198,8 @@ Scripts:
 | `npm run debug:enable` / `debug:disable` | Toggle CEP `PlayerDebugMode` (macOS / Windows) |
 | `npm run link` / `unlink` | Symlink `dist/` into the user CEP extensions folder (`-- --copy`, `-- --dev`) |
 | `npm run package` | Sign a `.zxp` with ZXPSignCmd |
+| `npm run release:package` | Build `release/`: the Windows installer (needs `makensis`), the CEP zip and the UXP zip |
+| `npm run release:manifest` | Write `release/latest.json` (version, notes, URLs, SHA-256) |
 
 ---
 
@@ -179,6 +233,8 @@ reg add HKCU\Software\Adobe\CSXS.11 /v PlayerDebugMode /t REG_SZ /d 1 /f
 reg add HKCU\Software\Adobe\CSXS.12 /v PlayerDebugMode /t REG_SZ /d 1 /f
 ```
 
+Using the [1-click installer](#install-1-click-windows) on Windows does this for you.
+
 **2. Build and link.**
 
 ```bash
@@ -191,8 +247,10 @@ npm run link
 
 This links `dist/` to:
 
-- macOS: `~/Library/Application Support/Adobe/CEP/extensions/com.prequickapply.panel`
-- Windows: `%APPDATA%\Adobe\CEP\extensions\com.prequickapply.panel` (a junction)
+- macOS: `~/Library/Application Support/Adobe/CEP/extensions/PRE-Quick-Apply`
+- Windows: `%APPDATA%\Adobe\CEP\extensions\PRE-Quick-Apply` (a junction)
+
+This is the same folder the installer uses, so a dev link and an installed copy replace each other instead of loading twice. The legacy `com.prequickapply.panel` link is removed.
 
 **3. Open the panel.** Restart Premiere Pro, then open **Window ▸ Extensions ▸ PRE Quick Apply** (or **… – Palette** for the floating window).
 
@@ -282,15 +340,21 @@ PRE-Quick-Apply/
 ├─ jsx/host.jsx               ExtendScript host (ES3): apply, presets, difference checker, JSON
 ├─ uxp/manifest.json, icons/  UXP plug-in manifest (experimental)
 ├─ .debug                     Remote-debug ports 8088 / 8089
-├─ .github/workflows/ci.yml   Typecheck · test · build on push / PR
+├─ .github/workflows/
+│  ├─ ci.yml                  Typecheck · test · build on push / PR
+│  └─ release.yml             v* tag → installer + zips + latest.json → GitHub Release
+├─ installer/pre-quick-apply.nsi   NSIS script: per-user install, PlayerDebugMode, uninstaller, /S
 ├─ scripts/
 │  ├─ enable-debug.mjs        PlayerDebugMode on/off for macOS + Windows
 │  ├─ link-extension.mjs      symlink / copy / HMR-dev install into CEP extensions
-│  └─ package-zxp.mjs         ZXPSignCmd packaging
+│  ├─ package-zxp.mjs         ZXPSignCmd packaging
+│  ├─ release.mjs             release/ assets (zip, makensis) + latest.json
+│  └─ release-lib.mjs         asset names, manifest, dependency-free zip writer
 ├─ src/
 │  ├─ App.tsx, main.tsx       Shell: tabs, modal palette, global shortcuts, dev layout
 │  ├─ app/                    HostProvider (context + polling), actions (executor, VFX + library hooks), useCatalog
 │  ├─ components/
+│  │  ├─ update/UpdateBanner.tsx   "vX available · Notes · Update" strip + progress / reload
 │  │  ├─ palette/             CommandPalette, ResultRow, Highlight, KindIcon, ShortcutHelp
 │  │  ├─ vfx/                 DiffChecker, TrackDiagram
 │  │  ├─ presets/ settings/ layout/ ui/   Slots, settings, header/tabs, Button/Segmented/Switch/Kbd/Toaster
@@ -300,6 +364,7 @@ PRE-Quick-Apply/
 │  │  ├─ search/              Fuzzy ranking + Hangul 초성
 │  │  ├─ host/                CSInterface wrapper, CEP / UXP / mock adapters, protocol types
 │  │  ├─ store/               Tiny persistent stores (favorites, recents, presets, settings, toasts)
+│  │  ├─ update/              SemVer compare, GitHub release parsing, rate-limited check, CEP/Node installer
 │  │  └─ blendModes.ts        Blend-mode enum table
 │  └─ mock/                   Simulated Premiere DOM + QE DOM, demo project, SVG "footage"
 └─ tests/                     Vitest: host.jsx (ES3 + behaviour), search, catalog, stores, CEP bridge, UI
@@ -344,9 +409,42 @@ npm test
 | `catalog.test.ts` | Unique ids and matchNames, coverage, merging of installed lists |
 | `stores.test.ts` | Persistence, sanitising, recents, frecency |
 | `cep-bridge.test.ts` | A fake `window.__adobe_cep__` evaluates the exact `PQA.dispatch(...)` script text: escaping, error codes, palette detection |
+| `update-version.test.ts` | SemVer parsing and precedence, including prerelease ordering |
+| `update.test.tsx` | GitHub release parsing, `latest.json` checksums, the 12 h rate limit, dismissal, error and dedupe handling, install phases, plus the banner end to end in mock mode (auto-check, Update → Reload) |
+| `update-node.test.ts` | The CEP/Node installer with a fake `https` / `child_process`: redirects, SHA-256 verification, silent `/S` run, exit codes, and the dev-checkout guard |
+| `release.test.ts` | Release asset names (script ↔ panel), the `latest.json` shape, the zip writer (dotfiles, CRC, reproducible), workflow triggers and step order, and the NSIS script (install dir, PlayerDebugMode for CSXS 9–13, junction-safe replace, uninstaller). It compiles the installer when `makensis` is installed. |
 | `palette.test.tsx` | The real `<App/>` with the mock host: type and Enter apply, no stale-result race, arrows, favorites, filters, Esc, palette commands, `Alt+D` / `Alt+R`. Also checks that Quick Apply mode hides the header and tabs, that rows show the Effects-panel path and Apply badge, and that the shortcut help opens. |
 
 **CI** (`.github/workflows/ci.yml`) runs `npm ci`, `tsc -b`, `npm test`, `npm run build` and `npm run build:uxp` on every push and pull request, and uploads `dist/` as an artifact.
+
+---
+
+## Releasing
+
+Bump `version` in `package.json` if you like; the tag decides the version either way. Then push a tag:
+
+```bash
+git tag v1.2.3
+```
+
+```bash
+git push origin v1.2.3
+```
+
+`.github/workflows/release.yml` then:
+
+1. Stamps `1.2.3` into `package.json`, runs `npm ci`, `tsc -b`, `npm test`, `npm run build` and `npm run build:uxp`.
+2. Builds `PRE-Quick-Apply_1.2.3_setup.exe` with NSIS (`makensis`, on Linux), plus `PRE-Quick-Apply_1.2.3_cep.zip` (the extension under a `PRE-Quick-Apply/` folder, `.debug` included) and `PRE-Quick-Apply_1.2.3_uxp.zip`.
+3. Creates the GitHub release with generated notes. Tags containing `-` (for example `v1.3.0-beta.1`) become prereleases, which the updater ignores.
+4. Writes `latest.json` (version, notes, download URLs, sizes, SHA-256) and uploads everything.
+
+You can also run it from **Actions ▸ Release ▸ Run workflow**. That creates a **draft** release by default, so you can test it before publishing.
+
+To build the same files locally:
+
+```bash
+npm run build && npm run build:uxp && npm run release:package
+```
 
 ---
 
@@ -360,6 +458,9 @@ npm test
 | An effect gets "not available" | Your build may lack the effect, or the UI is localized. Run **Sync installed effects** and search for the localized name. |
 | The blend mode shows something other than Difference | Your build's popup enum differs. Set **Settings ▸ Difference blend value** (see the table in `src/lib/blendModes.ts`). |
 | "Adjustment Layer needed" | Create one Adjustment Layer in the project once. You can name a specific one in Settings. |
+| The panel shows up twice in Window ▸ Extensions | An old copy is still in `…/CEP/extensions/com.prequickapply.panel`. Delete it, or re-run the installer or `npm run link`, which both remove it. |
+| "Update check failed · GitHub rate limit reached" | GitHub allows 60 anonymous API calls per hour per IP, shared by everyone behind the same office NAT. Try again later, or download from the Releases page. |
+| Update failed with a checksum mismatch | The download was corrupted or altered, so it was discarded. Retry, or use **Download** to get the installer from the release page. |
 
 ---
 

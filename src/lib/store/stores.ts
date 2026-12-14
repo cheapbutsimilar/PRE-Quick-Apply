@@ -87,6 +87,8 @@ export interface Settings {
   closePaletteOnApply: boolean;
   reduceMotion: boolean;
   showUnverified: boolean;
+  /** Check GitHub Releases for a newer version on startup (at most every 12 h). */
+  autoCheckUpdates: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: Settings = {
   closePaletteOnApply: true,
   reduceMotion: false,
   showUnverified: true,
+  autoCheckUpdates: true,
 };
 
 export const settingsStore = createStore<Settings>(DEFAULT_SETTINGS, 'settings', (r) => ({

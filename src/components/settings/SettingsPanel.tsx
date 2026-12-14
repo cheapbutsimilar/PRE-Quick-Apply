@@ -1,7 +1,8 @@
-import { RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowUpCircle, RefreshCw, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLibrary } from '../../app/actions';
 import { useHost } from '../../app/HostProvider';
+import { useUpdater } from '../../app/useUpdater';
 import { blendLabel } from '../../lib/blendModes';
 import { useStore } from '../../lib/store/createStore';
 import { DEFAULT_SETTINGS, installedStore, settingsStore, updateSettings } from '../../lib/store/stores';
@@ -45,6 +46,52 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="section-label mb-1 px-0.5">{title}</h3>
       <div className="rounded-md border border-ui-line bg-ui-panel px-2.5">{children}</div>
     </section>
+  );
+}
+
+function ago(ts: number, now = Date.now()): string {
+  const m = Math.round((now - ts) / 60_000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : new Date(ts).toLocaleDateString();
+}
+
+function UpdatesGroup() {
+  const s = useStore(settingsStore);
+  const u = useUpdater();
+  const { state, run, available } = u;
+  const checking = run.phase === 'checking';
+  const installing = run.phase === 'downloading' || run.phase === 'installing';
+  const status = available
+    ? `v${available.version} available`
+    : state.error
+      ? `Check failed · ${state.error}`
+      : state.latest
+        ? `Up to date${state.lastCheckedAt ? ` · checked ${ago(state.lastCheckedAt)}` : ''}`
+        : 'Not checked yet';
+
+  return (
+    <Group title="Updates">
+      <Field label={`Version ${u.current}`} hint={status}>
+        <Button size="sm" loading={checking} onClick={() => void u.check(true)} icon={<RefreshCw className="h-3 w-3" strokeWidth={1.75} />}>
+          Check now
+        </Button>
+      </Field>
+      {available && (
+        <Field
+          label={`Update to v${available.version}`}
+          hint={u.source.mode === 'inline' ? 'Downloads and installs silently, then reload the panel' : u.source.mode === 'simulated' ? 'Browser mock mode — simulated, nothing is installed' : 'Opens the download page'}
+        >
+          <Button size="sm" variant="primary" loading={installing} disabled={run.phase === 'installed'} onClick={() => void u.install(available)} icon={<ArrowUpCircle className="h-3 w-3" strokeWidth={1.75} />}>
+            {run.phase === 'installed' ? 'Installed' : u.source.mode === 'external' ? 'Download' : 'Update'}
+          </Button>
+        </Field>
+      )}
+      <Field label="Check for updates automatically" hint="On startup, at most every 12 hours (GitHub Releases)">
+        <Switch label="Check for updates automatically" checked={s.autoCheckUpdates} onChange={(v) => updateSettings({ autoCheckUpdates: v })} />
+      </Field>
+    </Group>
   );
 }
 
@@ -112,6 +159,8 @@ export function SettingsPanel() {
           />
         </Field>
       </Group>
+
+      <UpdatesGroup />
 
       <Group title="Interface">
         <Field label="Reduce motion" hint="Disable UI transitions">

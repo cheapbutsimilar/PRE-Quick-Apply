@@ -5,6 +5,7 @@
   Two extensions share one bundle:
     • main    – dockable panel (search, VFX difference checker, preset slots, settings)
     • palette – modeless floating Quick-Apply palette (Raycast-style), closes itself after applying
+  The enable-nodejs CEF flag gives the panel Node (via window.cep_node) for the 1-click updater (download + run installer).
 -->
 <ExtensionManifest Version="11.0"
                    ExtensionBundleId="com.prequickapply.panel"
@@ -37,6 +38,7 @@
           <CEFCommandLine>
             <Parameter>--allow-file-access-from-files</Parameter>
             <Parameter>--allow-file-access</Parameter>
+            <Parameter>--enable-nodejs</Parameter>
           </CEFCommandLine>
         </Resources>
         <Lifecycle>
@@ -71,6 +73,7 @@
           <CEFCommandLine>
             <Parameter>--allow-file-access-from-files</Parameter>
             <Parameter>--allow-file-access</Parameter>
+            <Parameter>--enable-nodejs</Parameter>
           </CEFCommandLine>
         </Resources>
         <Lifecycle>

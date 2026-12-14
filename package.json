@@ -18,7 +18,9 @@
     "debug:disable": "node scripts/enable-debug.mjs --disable",
     "link": "node scripts/link-extension.mjs",
     "unlink": "node scripts/link-extension.mjs --unlink",
-    "package": "node scripts/package-zxp.mjs"
+    "package": "node scripts/package-zxp.mjs",
+    "release:package": "node scripts/release.mjs package",
+    "release:manifest": "node scripts/release.mjs manifest"
   },
   "engines": {
     "node": ">=18.18"

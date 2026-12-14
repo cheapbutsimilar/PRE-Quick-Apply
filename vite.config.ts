@@ -53,11 +53,13 @@ function extensionSkeleton(mode: string): Plugin {
   };
 }
 
+const pkgVersion = (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string }).version;
+
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [react(), cepClassicScript(), extensionSkeleton(mode)],
   define: {
-    __PQA_VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0'),
+    __PQA_VERSION__: JSON.stringify(pkgVersion),
   },
   server: {
     port: 5173,

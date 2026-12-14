@@ -1,0 +1,126 @@
+name: Release
+
+# Push a tag to publish:   git tag v1.2.3 && git push origin v1.2.3
+# Or run it by hand (Actions ▸ Release ▸ Run workflow) — creates a draft release by default.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (x.y.z). Blank = package.json version.'
+        required: false
+        default: ''
+      draft:
+        description: 'Create the release as a draft'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build · Package · Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="$(node -e "import('./scripts/release-lib.mjs').then(m => console.log(m.versionFromTag(process.argv[1])))" "${GITHUB_REF_NAME}")"
+          elif [ -n "${INPUT_VERSION}" ]; then
+            VERSION="$(node -e "import('./scripts/release-lib.mjs').then(m => console.log(m.versionFromTag(process.argv[1])))" "${INPUT_VERSION}")"
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Releasing ${VERSION}"
+
+      - name: Install
+        run: npm ci
+
+      # The tag is the source of truth: stamp it into package.json so the panel,
+      # CSXS manifest, installer and latest.json all report the same version.
+      - name: Stamp version
+        run: npm version "${{ steps.v.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Typecheck
+        run: npx tsc -b
+
+      - name: Test
+        run: npm test
+
+      - name: Build (CEP)
+        run: npm run build
+
+      - name: Build (UXP)
+        run: npm run build:uxp
+
+      - name: Install NSIS
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+
+      - name: Package (installer + zips)
+        run: node scripts/release.mjs package --version "${{ steps.v.outputs.version }}" --require-installer
+
+      - name: Create GitHub release
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists — assets will be replaced."
+          else
+            ARGS=(--title "PRE Quick Apply $TAG" --generate-notes --target "$GITHUB_SHA")
+            [ "$DRAFT" = "true" ] && ARGS+=(--draft)
+            case "$TAG" in *-*) ARGS+=(--prerelease) ;; esac
+            gh release create "$TAG" "${ARGS[@]}"
+          fi
+          gh release view "$TAG" --json body --jq .body > release/notes.md
+
+      - name: Write latest.json
+        run: >
+          node scripts/release.mjs manifest
+          --version "${{ steps.v.outputs.version }}"
+          --tag "${{ steps.v.outputs.tag }}"
+          --repo "${{ github.repository }}"
+          --notes-file release/notes.md
+
+      - name: Upload release assets
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release upload "$TAG" --clobber \
+            "release/PRE-Quick-Apply_${VERSION}_setup.exe" \
+            "release/PRE-Quick-Apply_${VERSION}_cep.zip" \
+            "release/PRE-Quick-Apply_${VERSION}_uxp.zip" \
+            release/latest.json
+
+      - name: Keep build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: pre-quick-apply-${{ steps.v.outputs.version }}
+          path: |
+            release/*.exe
+            release/*.zip
+            release/latest.json
+          if-no-files-found: error

@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavigationProvider, useExecutor, useLibrary, type Tab } from './app/actions';
 import { useHost } from './app/HostProvider';
+import { useAutoUpdateCheck, useUpdater } from './app/useUpdater';
 import { MockPremiere } from './components/dev/MockPremiere';
 import { Header } from './components/layout/Header';
 import { TabBar } from './components/layout/TabBar';
@@ -10,6 +11,7 @@ import { PresetSlots } from './components/presets/PresetSlots';
 import { SettingsPanel } from './components/settings/SettingsPanel';
 import { ease } from './components/ui/motion';
 import { Toaster } from './components/ui/Toaster';
+import { UpdateBanner } from './components/update/UpdateBanner';
 import { DiffChecker } from './components/vfx/DiffChecker';
 import { useStore } from './lib/store/createStore';
 import { settingsStore } from './lib/store/stores';
@@ -57,6 +59,8 @@ function PanelApp() {
   const [tab, setTab] = useState<Tab>('search');
   const [quick, setQuick] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
+  const updater = useUpdater();
+  useAutoUpdateCheck(updater.check);
 
   const toggleQuick = useCallback(() => {
     if (tab === 'search') setFocusSignal((n) => n + 1);
@@ -90,6 +94,7 @@ function PanelApp() {
         <div className="flex h-full min-h-0 flex-col bg-ui-bg">
           <Header />
           <TabBar tab={tab} onChange={setTab} />
+          <UpdateBanner updater={updater} />
           <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div

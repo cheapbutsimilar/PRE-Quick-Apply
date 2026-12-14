@@ -9,7 +9,7 @@
  */
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BUNDLE_ID, ROOT, c, cepExtensionsDir, isWin, pkg } from './lib.mjs';
+import { BUNDLE_ID, EXTENSION_DIR_NAME, ROOT, c, cepExtensionsDir, isWin, pkg } from './lib.mjs';
 
 const args = new Set(process.argv.slice(2));
 const base = cepExtensionsDir();
@@ -17,12 +17,21 @@ if (!base) {
   console.log(c.err('CEP extensions only exist on macOS and Windows.'));
   process.exit(1);
 }
-const target = join(base, BUNDLE_ID);
+// Same folder the Windows installer writes to, so dev links and installs replace each other
+// instead of loading the extension twice. Older builds linked under the bundle id.
+const target = join(base, EXTENSION_DIR_NAME);
+const legacy = join(base, BUNDLE_ID);
+
+function removeDir(p) {
+  if (!existsSync(p) && !isLink(p)) return false;
+  // rmSync on a symlink / junction removes the link itself, never the linked checkout.
+  rmSync(p, { recursive: true, force: true });
+  return true;
+}
 
 function removeTarget() {
-  if (!existsSync(target) && !isLink(target)) return false;
-  rmSync(target, { recursive: true, force: true });
-  return true;
+  const legacyRemoved = removeDir(legacy);
+  return removeDir(target) || legacyRemoved;
 }
 
 function isLink(p) {
