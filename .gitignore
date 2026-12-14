@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-uxp/
+release/
+*.zxp
+*.p12
+coverage/
+.DS_Store
+Thumbs.db
+*.log
+*.tsbuildinfo
+.vite/
+.cep-dev/

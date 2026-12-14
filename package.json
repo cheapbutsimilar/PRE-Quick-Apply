@@ -1,0 +1,49 @@
+{
+  "name": "pre-quick-apply",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Raycast-style effect search & quick apply + 1-click VFX Difference Checker for Adobe Premiere Pro (CEP / UXP hybrid).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:uxp": "tsc -b && vite build --mode uxp",
+    "watch": "vite build --watch --mode development",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "debug:enable": "node scripts/enable-debug.mjs",
+    "debug:disable": "node scripts/enable-debug.mjs --disable",
+    "link": "node scripts/link-extension.mjs",
+    "unlink": "node scripts/link-extension.mjs --unlink",
+    "package": "node scripts/package-zxp.mjs"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "dependencies": {
+    "framer-motion": "^15.0.2",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "acorn": "^8.19.2",
+    "autoprefixer": "^10.7.1",
+    "jsdom": "^31.3.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

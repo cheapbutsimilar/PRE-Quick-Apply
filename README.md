@@ -1,2 +1,343 @@
-# PRE-Quick-Apply
-Modern effect search &amp; quick-apply extension for Adobe Premiere Pro (beUI-inspired)
+# PRE Quick Apply
+
+**Raycast-style effect search & quick apply for Adobe Premiere Pro — plus a 1-click VFX Difference Checker (VFX 검수 원클릭 매크로).**
+
+Inspired by AE Quick Apply and Excalibur, with a beUI-inspired interface: frosted glass, spring motion, dark mode and a keyboard-first command palette.
+
+![Panel next to the browser dev-mode mock of Premiere: difference check active, high-contrast inspection on V3](docs/overview.png)
+
+<p align="center"><img src="docs/palette.png" width="520" alt="Floating Quick-Apply palette: 'g b' → Gaussian Blur" /></p>
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Compatibility](#compatibility)
+- [Quick start](#quick-start)
+- [Installing in Premiere Pro (debug mode)](#installing-in-premiere-pro-debug-mode)
+- [Usage guide](#usage-guide)
+- [Architecture](#architecture)
+- [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
+- [Known limitations](#known-limitations)
+
+---
+
+## Features
+
+### A · Quick Search & Apply
+
+- **Docked panel _and_ floating palette.** The panel has a docked search tab plus a `Ctrl/⌘ K` modal palette. A second CEP extension, _PRE Quick Apply – Palette_, opens as a modeless floating window that closes itself after applying (like Excalibur).
+- **Keyboard first.** Use `↑ ↓` to move, `Enter` to apply, `Alt+Enter` / `Shift+Enter` to place a transition at the start / on both edges, `Tab` to cycle filters, `Ctrl+D` to favorite and `Esc` to clear or close.
+- **Smart fuzzy search** (`src/lib/search/fuzzy.ts`):
+  - word-prefix tokens: `w s` → **W**arp **S**tabilizer, `g b` → **G**aussian **B**lur, `l c` → **L**umetri **C**olor, `gaus bl`
+  - compact acronyms: `ws`, `gb`, `lc`, `dtb` → Dip to Black
+  - substrings, fzf-style subsequences that tolerate typos (`gausian`), keyword aliases (`green screen` → Ultra Key)
+  - **Hangul 초성 search** and Korean aliases: `ㄷㅈㅂ` / `디졸브` → Cross Dissolve, `흑백` → Black & White. Localized effect names synced from a Korean Premiere UI also work.
+  - ranking combines match quality, popularity, favorites and **frecency** (recent and frequent items float up)
+- **Native catalog** (`src/lib/catalog/`): 128 video effects, 51 audio effects, 46 video transitions and 3 audio transitions, each with its English display name, `matchName`, bin/category and aliases.
+- **Sync installed effects** reads Premiere's own lists through QE. It adds third-party plug-ins and localized names, and flags built-ins your build doesn't report.
+- **Recents and favorites** are stored in `localStorage` and shared between the panel and the palette window.
+- **9 user preset slots.** Capture the effect stack of the selected clip, including parameter values. You can then apply it with `Alt+1…9`, from the slot card, or by name from the palette.
+- **Commands in the palette.** Every VFX-checker action, library sync, navigation, etc. is searchable.
+
+### B · 1-Click VFX Difference Checker
+
+| Step | What PRE Quick Apply does (ExtendScript, `jsx/host.jsx`) |
+|---|---|
+| **Run Difference Check** `Alt+D` | Finds the original + VFX pair (see [pairing rules](#how-clips-are-paired)). Moves the VFX version to the track directly above the original, start-aligned, trimmed to the same length, keeping its source in-point. Creates V2 if the sequence doesn't have it. Sets **Opacity ▸ Blend Mode = Difference**, so identical pixels turn black and altered pixels light up. |
+| **Blend toggle** `Alt+B` | Switches between Difference and Normal in 1 click (A/B flip). |
+| **High-contrast inspection** `Alt+H` | Places your project's Adjustment Layer on the first free track above (V3), renames it `PQA Inspect` and adds **Levels** with input-white lowered. That is an exposure/curve gain of ×4, ×8 or ×16, which exposes faint residue (grain, colour shifts, soft edges). If Levels is unavailable, it falls back to Brightness & Contrast. Toggle it off to remove the layer. |
+| **Comparison view** | **Split** (50/50) or **Wipe** (slider) in the Program Monitor. This uses a Crop effect on the VFX clip, so one side shows the difference (or the VFX) and the other side shows the original. |
+| **Restore / Revert** `Alt+R` | Restores the previous blend mode (Normal), zeroes the crop and removes the inspection layer. If Premiere was restarted and the session state is gone, it restores the selected clips above V1. |
+
+### Developer experience
+
+- `npm run dev` runs the **real `jsx/host.jsx`** in the browser against a simulated Premiere ExtendScript + QE DOM (`src/mock/`). The dev page shows a mock **Program Monitor**: it composites the timeline with CSS (`mix-blend-mode: difference`, crop, Levels gain, …), so you can see exactly what the macro does. It also shows a clickable timeline and a project panel.
+- CEP HMR mode (`npm run link -- --dev`) loads the Vite dev server inside Premiere.
+- 71 tests check `host.jsx` for ES3 compatibility, drive the macros against the simulated DOM, cover search ranking, round-trip the CEP bridge and exercise the UI end to end.
+
+---
+
+## Keyboard shortcuts
+
+`Ctrl` = `⌘` and `Alt` = `⌥` on macOS.
+
+| Where | Keys | Action |
+|---|---|---|
+| Anywhere in the panel | `Ctrl+K` | Focus search (Search tab) / open the modal palette (other tabs) |
+| | `Ctrl+1 … 4` | Search · VFX Check · Presets · Settings |
+| | `Alt+D` / `Alt+B` / `Alt+H` / `Alt+R` | Difference check / toggle blend / high-contrast / restore |
+| | `Alt+1 … 9` | Apply preset slot 1–9 |
+| Search field | `↑` `↓` (`Ctrl+N` / `Ctrl+P`), `PgUp` `PgDn` | Move the selection |
+| | `Enter` | Apply / run |
+| | `Alt+Enter` · `Shift+Enter` | Transition at the clip **start** · on **both** edges |
+| | `Ctrl+D` | Toggle favorite |
+| | `Tab` / `Shift+Tab` | Cycle filter: All · Video · Audio · Transitions · Presets · Commands |
+| | `Esc` | Clear the query, then close the palette |
+
+> These shortcuts work while the panel has focus. CEP cannot register global Premiere shortcuts. To open the floating palette from the keyboard, assign a shortcut to its Window ▸ Extensions menu entry, if your Premiere version lists it in the Keyboard Shortcuts editor.
+
+---
+
+## Compatibility
+
+| Build | Premiere Pro | Bridge | Status |
+|---|---|---|---|
+| **CEP** (`dist/`) | 2022 (22.x) → 2026, macOS & Windows | CSInterface → ExtendScript + QE DOM | Full feature set |
+| **UXP** (`dist-uxp/`) | 25.x+ (UXP-enabled builds) | `require('premierepro')` | **Experimental:** quick apply of video effects and transitions, plus blend Difference / Normal / Restore on the selection |
+| **Browser** (`npm run dev`) | – | Mock DOM running the real `host.jsx` | Full feature set (simulated) |
+
+The bridge is picked at runtime (`src/lib/host/index.ts`): CEP if `window.__adobe_cep__` exists, then UXP if `premierepro` resolves, otherwise the mock.
+
+The UI is built for CEP's Chromium: the bundle targets `chrome88` (CEP 11) and uses **Tailwind v3**, because v4's CSS (`oklch`, `@property`, `color-mix`) does not run in Chromium 88/99. It is emitted as a single classic IIFE script, because `type="module"` scripts are blocked on `file://`.
+
+---
+
+## Quick start
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+The dev server runs at http://127.0.0.1:5173 and shows the panel next to the mock Premiere. Add `?palette` to the URL to see the floating-palette window.
+
+Scripts:
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Vite dev server with the mocked Premiere DOM |
+| `npm run build` | Type-check and build the CEP extension into `dist/` (manifest, `jsx/`, `.debug` included) |
+| `npm run build:uxp` | Build the experimental UXP plug-in into `dist-uxp/` |
+| `npm run watch` | Rebuild `dist/` on change (pair it with `npm run link`) |
+| `npm test` | Vitest suite |
+| `npm run check` | Typecheck + tests + build |
+| `npm run debug:enable` / `debug:disable` | Toggle CEP `PlayerDebugMode` (macOS / Windows) |
+| `npm run link` / `unlink` | Symlink `dist/` into the user CEP extensions folder (`-- --copy`, `-- --dev`) |
+| `npm run package` | Sign a `.zxp` with ZXPSignCmd |
+
+---
+
+## Installing in Premiere Pro (debug mode)
+
+Unsigned CEP extensions load only when `PlayerDebugMode` is on.
+
+**1. Enable debug mode.** This writes CSXS 9–13 so it covers Premiere 2019 → 2026.
+
+```bash
+npm run debug:enable
+```
+
+If you prefer to do it by hand on macOS:
+
+```bash
+defaults write com.adobe.CSXS.11 PlayerDebugMode 1
+```
+
+```bash
+defaults write com.adobe.CSXS.12 PlayerDebugMode 1
+```
+
+On Windows (PowerShell / cmd):
+
+```bash
+reg add HKCU\Software\Adobe\CSXS.11 /v PlayerDebugMode /t REG_SZ /d 1 /f
+```
+
+```bash
+reg add HKCU\Software\Adobe\CSXS.12 /v PlayerDebugMode /t REG_SZ /d 1 /f
+```
+
+**2. Build and link.**
+
+```bash
+npm run build
+```
+
+```bash
+npm run link
+```
+
+This links `dist/` to:
+
+- macOS: `~/Library/Application Support/Adobe/CEP/extensions/com.prequickapply.panel`
+- Windows: `%APPDATA%\Adobe\CEP\extensions\com.prequickapply.panel` (a junction)
+
+**3. Open the panel.** Restart Premiere Pro, then open **Window ▸ Extensions ▸ PRE Quick Apply** (or **… – Palette** for the floating window).
+
+**Debugging.** Chrome DevTools are at http://localhost:8088 (panel) and http://localhost:8089 (palette), as configured in `.debug`. ExtendScript errors are also written to Premiere's Events panel.
+
+**Live reload.**
+
+- `npm run watch` + `npm run link`: rebuilds `dist/`; reload the panel to pick up changes.
+- `npm run dev` + `npm run link -- --dev`: the panel loads the Vite dev server inside Premiere (HMR) and the real host is used. Re-run the link command after editing `jsx/host.jsx`.
+
+**UXP (experimental).** Run `npm run build:uxp`, then use **UXP Developer Tool ▸ Add Plugin** and pick `dist-uxp/manifest.json`.
+
+**Distributing a ZXP.**
+
+```bash
+ZXP_SIGN_CMD=/path/to/ZXPSignCmd ZXP_CERT_PASSWORD=yourpass npm run package
+```
+
+The `.zxp` is written to `release/`. A self-signed certificate is created on first run; set `ZXP_CERT` to use your own.
+
+---
+
+## Usage guide
+
+### Quick apply
+
+1. Select clips in the Timeline. If nothing is selected, the clip under the playhead on targeted tracks is used (you can turn this off in Settings).
+2. Type a few letters: `g b`, `lc`, `cross`, `ㄷㅈㅂ`.
+3. Press `Enter`. Video effects go to the selected video clips and audio effects to the selected audio clips. Transitions go to the clip end by default; `Alt+Enter` places them at the start and `Shift+Enter` on both edges. The duration is set in Settings (24 frames by default).
+
+Star an item (`Ctrl+D`) to pin it to **Favorites**. Recently used items appear under **Recent** and rank higher in results.
+
+**Sync installed effects** (Settings, or the palette command) imports Premiere's own effect lists. This makes third-party plug-ins searchable. It also adds localized names (for example from a Korean UI), so they can be searched with 초성 too. Built-ins that your build does not report get a ⚠ badge; applying them still tries their `matchName`.
+
+### Preset slots
+
+1. Build an effect stack on a clip and select it.
+2. Go to **Presets ▸ Capture**. Every non-intrinsic effect and its scalar, boolean and point parameter values are saved.
+3. Apply the preset with `Alt+N`, from the slot, or by name from the palette. Double-click a slot name to rename it.
+
+### VFX Difference Checker
+
+1. Select the delivered VFX clip and press **Run Difference Check** (`Alt+D`).
+2. Review in the Program Monitor. Everything that is black is untouched. Anything bright was changed (paint-outs, comp edges, grade shifts, re-renders that drifted).
+3. Use **High-contrast** (`Alt+H`) to amplify faint residue, **Split / Wipe** to compare side by side, and `Alt+B` to flip between Difference and Normal.
+4. Press **Restore / Revert** (`Alt+R`) when you are done.
+
+#### How clips are paired
+
+| Selection | Original | VFX |
+|---|---|---|
+| A clip above V1 | The clip underneath with the most overlap (≥ 50 %) | The selected clip |
+| Two or more clips | The lowest track (earliest) | The top-most |
+| Only the original on V1 | The selected clip | The overlapping clip above it, otherwise the footage selected in the **Project panel**. Drop a fresh delivery straight from the bin: select the plate, select the comp in the bin, press `Alt+D`. |
+| Nothing | The clip under the playhead on V1 | The top-most overlapping clip above it |
+
+The high-contrast layer needs one **Adjustment Layer** in the project (**File ▸ New ▸ Adjustment Layer**, once). PRE Quick Apply finds it by name, in any of several UI languages. It never modifies the original item.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Panel["Panel UI · React 19 + Tailwind 3 + Framer Motion"]
+    P[CommandPalette] --> X[useExecutor]
+    V[DiffChecker] --> X
+    S[PresetSlots] --> X
+    X --> HP[HostProvider]
+  end
+  HP --> A{createHost}
+  A -->|"window.__adobe_cep__"| CEP[cepAdapter<br/>CSInterface.evalScript]
+  A -->|"require('premierepro')"| UXP[uxpAdapter<br/>async UXP DOM]
+  A -->|browser| M[mockAdapter]
+  CEP --> H["jsx/host.jsx<br/>PQA.dispatch(cmd, json)"]
+  M --> H
+  H --> DOM[(Premiere ExtendScript DOM<br/>+ QE DOM)]
+  M -.simulates.-> SIM[(src/mock/premiereDom.ts)]
+```
+
+```
+PRE-Quick-Apply/
+├─ CSXS/manifest.xml          CEP manifest: dockable panel + modeless palette (CSXS 11, PPRO 22+)
+├─ jsx/host.jsx               ExtendScript host (ES3): apply, presets, difference checker, JSON
+├─ uxp/manifest.json, icons/  UXP plug-in manifest (experimental)
+├─ .debug                     Remote-debug ports 8088 / 8089
+├─ scripts/
+│  ├─ enable-debug.mjs        PlayerDebugMode on/off for macOS + Windows
+│  ├─ link-extension.mjs      symlink / copy / HMR-dev install into CEP extensions
+│  └─ package-zxp.mjs         ZXPSignCmd packaging
+├─ src/
+│  ├─ App.tsx, main.tsx       Shell: tabs, modal palette, global shortcuts, dev layout
+│  ├─ app/                    HostProvider (context + polling), actions (executor, VFX + library hooks), useCatalog
+│  ├─ components/
+│  │  ├─ palette/             CommandPalette, ResultRow, Highlight, KindIcon
+│  │  ├─ vfx/                 DiffChecker, TrackDiagram
+│  │  ├─ presets/ settings/ layout/ ui/   Slots, settings, header/tabs, Button/Segmented/Switch/Kbd/Toaster
+│  │  └─ dev/MockPremiere.tsx Browser-only Program Monitor + timeline + project panel
+│  ├─ lib/
+│  │  ├─ catalog/             Effects, transitions, commands, installed-list merge
+│  │  ├─ search/              Fuzzy ranking + Hangul 초성
+│  │  ├─ host/                CSInterface wrapper, CEP / UXP / mock adapters, protocol types
+│  │  ├─ store/               Tiny persistent stores (favorites, recents, presets, settings, toasts)
+│  │  └─ blendModes.ts        Blend-mode enum table
+│  └─ mock/                   Simulated Premiere DOM + QE DOM, demo project, SVG "footage"
+└─ tests/                     Vitest: host.jsx (ES3 + behaviour), search, catalog, stores, CEP bridge, UI
+```
+
+### Host protocol
+
+The panel calls `PQA.dispatch("<command>", "<json>")` through `CSInterface.evalScript`. The payload is JSON-encoded twice and escaped into an ES3-safe string literal (`jsxString`). The host replies with `{"ok":true,"data":…}` or `{"ok":false,"error":"…","code":"NO_TARGET"}`, and the panel turns error codes into friendly toasts.
+
+If `PQA` is missing (for example because the ScriptPath failed to load), the adapter loads `jsx/host.jsx` itself with `$.evalFile` before retrying.
+
+| Command | Purpose |
+|---|---|
+| `ping`, `getContext` | App version, active sequence, selection, playhead, difference-check state |
+| `listInstalled` | `qe.project.get{Video,Audio}{Effect,Transition}List()` |
+| `apply` | QE `get*ByName(name)` → fall back to `(matchName, true)` → `addVideoEffect` / `addAudioEffect` / `addTransition` |
+| `capturePreset`, `applyPreset` | Read `components` / `properties` and replay them with `setValue` |
+| `diffRun`, `diffBlend`, `diffContrast`, `diffCompare`, `diffRestore`, `diffState` | Difference checker |
+
+### Why the real host runs in the browser
+
+`host.jsx` is plain ES3, so it runs unchanged in V8. `src/mock/premiereDom.ts` models the parts of Premiere it uses:
+
+- `app`, `project`, `Sequence`, `Track`, `TrackItem` (start, end, inPoint, `components`, `remove`, `overwriteClip`)
+- `ComponentParam`, `ProjectItem` in/out points
+- the QE track list, including `Empty` gap items, plus effect lookup and `addTracks`
+
+The browser dev mode and the test suite both exercise the exact code that ships to Premiere.
+
+---
+
+## Testing
+
+```bash
+npm test
+```
+
+| Suite | Covers |
+|---|---|
+| `host-jsx.test.ts` | Parses `host.jsx` with acorn `ecmaVersion: 3` and checks it is ASCII-only and free of ES5+ built-ins. Covers context, apply (matchName fallback, playhead fallback, audio, transitions, NOT_FOUND), preset capture/replay, and every difference-checker path: alignment, idempotency, Project-panel media, track creation, blend toggle, inspection layer, split/wipe and restore. |
+| `fuzzy.test.ts` | `w s`, `g b`, `l c`, acronyms, typos, aliases, popularity tie-breaks, frecency, highlight ranges, 초성 |
+| `catalog.test.ts` | Unique ids and matchNames, coverage, merging of installed lists |
+| `stores.test.ts` | Persistence, sanitising, recents, frecency |
+| `cep-bridge.test.ts` | A fake `window.__adobe_cep__` evaluates the exact `PQA.dispatch(...)` script text: escaping, error codes, palette detection |
+| `palette.test.tsx` | The real `<App/>` with the mock host: type and Enter apply, no stale-result race, arrows, favorites, filters, Esc, palette commands, `Alt+D` / `Alt+R` |
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| The panel isn't listed under Window ▸ Extensions | Run `npm run debug:enable`, restart Premiere, and check that the link exists (`npm run link`). |
+| The panel is blank | Run `npm run build` first. Inspect http://localhost:8088 for errors. |
+| "ExtendScript error — jsx/host.jsx did not respond" | Reload the panel. Check the Events panel for the ExtendScript error. |
+| An effect gets "not available" | Your build may lack the effect, or the UI is localized. Run **Sync installed effects** and search for the localized name. |
+| The blend mode shows something other than Difference | Your build's popup enum differs. Set **Settings ▸ Difference blend value** (see the table in `src/lib/blendModes.ts`). |
+| "Adjustment Layer needed" | Create one Adjustment Layer in the project once. You can name a specific one in Settings. |
+
+---
+
+## Known limitations
+
+- **QE DOM is undocumented.** Effect application uses Premiere's QE DOM, which is what every quick-apply tool relies on. Signatures are wrapped defensively, but a future Premiere update could change them.
+- **Blend-mode enum.** ExtendScript sets the Opacity ▸ Blend Mode popup by index. PRE Quick Apply assumes separators occupy indices (Difference = 23) and lets you override that in Settings.
+- **Native Comparison View is not scriptable** from CEP. Split/Wipe gives the same result inside the sequence (Crop on V2), and Restore removes it.
+- **Adjustment layers** can't be created from ExtendScript. The checker reuses one from your project.
+- **Undo:** each macro step is a separate Premiere undo step. Use **Restore / Revert** to back out of a check in one click.
+- **UXP adapter** covers quick apply and blend switching only. Clip alignment, the inspection layer and split/wipe need the CEP build for now.
+- **matchNames** in the catalog are best-effort. Apply resolves by display name first, so a wrong matchName never blocks an English UI.
