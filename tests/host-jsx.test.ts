@@ -262,6 +262,75 @@ describe('VFX difference checker', () => {
     expect(blendOf(1)).toBe(0);
   });
 
+  it('B-1: Run -> High-contrast ON -> Re-run keeps the V2 VFX clip (nothing selected)', () => {
+    call('diffRun', { blendValue: DIFFERENCE });
+    call('diffContrast', { enabled: true, level: 'high' });
+    demo.sim.clearSelection();
+    const r = call('diffRun', { blendValue: DIFFERENCE });
+    expect(r.ok).toBe(true);
+    expect(r.data.vfx.name).toBe('SH010_comp_v002.mov');
+    const v2 = seq().vTracks[1].items;
+    expect(v2.map((i) => i.name)).toEqual(['SH010_comp_v002.mov']);
+    expect(blendOf(1)).toBe(DIFFERENCE);
+    // inspection layer untouched and still tracked, so Restore can clean it up
+    expect(seq().vTracks[2].items.map((i) => i.name)).toEqual(['PQA Inspect']);
+    expect(r.data.contrast).toMatchObject({ track: 2, level: 'high' });
+    const restore = call('diffRestore', { normalValue: 0, blendValue: DIFFERENCE });
+    expect(restore.data.removedInspection).toBe(true);
+    expect(seq().vTracks[1].items[0].name).toBe('SH010_comp_v002.mov');
+    expect(blendOf(1)).toBe(0);
+    expect(seq().vTracks[2].items).toHaveLength(0);
+  });
+
+  it('B-1: Re-run with the V2 VFX clip (or the inspection layer) selected keeps the pair', () => {
+    call('diffRun', { blendValue: DIFFERENCE });
+    call('diffContrast', { enabled: true, level: 'medium' });
+    for (const pick of [() => seq().vTracks[1].items[0], () => seq().vTracks[2].items[0]]) {
+      demo.sim.clearSelection();
+      pick().setSelected(true);
+      const r = call('diffRun', { blendValue: DIFFERENCE });
+      expect(r.ok).toBe(true);
+      expect(r.data.vfx.name).toBe('SH010_comp_v002.mov');
+      expect(seq().vTracks[1].items.map((i) => i.name)).toEqual(['SH010_comp_v002.mov']);
+      expect(seq().vTracks[2].items.map((i) => i.name)).toEqual(['PQA Inspect']);
+    }
+  });
+
+  it('B-1: a PQA Inspect / adjustment layer is never picked as the VFX clip', () => {
+    // An inspection layer left over the original (e.g. from a previous Premiere session — no saved state).
+    seq().vTracks[2].place(demo.media.adjustment, 0, 5 * TPS).name = 'PQA Inspect';
+    demo.sim.global.PQA_DIFF = {};
+    for (const select of [() => undefined, () => seq().vTracks[2].items[0].setSelected(true)]) {
+      demo.sim.global.PQA_DIFF = {};
+      demo.sim.clearSelection();
+      select();
+      const r = call('diffRun', { blendValue: DIFFERENCE });
+      expect(r.ok).toBe(true);
+      expect(r.data.vfx.name).toBe('SH010_comp_v002.mov');
+      expect(r.data.vfx.track).toBe(1);
+      expect(seq().vTracks[1].items.map((i) => i.name)).toEqual(['SH010_comp_v002.mov']);
+      expect(seq().vTracks[2].items.map((i) => i.name)).toEqual(['PQA Inspect']);
+    }
+    // Selecting the original together with the inspection layer still pairs with the real VFX clip.
+    demo.sim.global.PQA_DIFF = {};
+    demo.sim.clearSelection();
+    seq().vTracks[0].items[0].setSelected(true);
+    seq().vTracks[2].items[0].setSelected(true);
+    const r = call('diffRun', { blendValue: DIFFERENCE });
+    expect(r.data.vfx.name).toBe('SH010_comp_v002.mov');
+  });
+
+  it('starting a check on a different pair restores the previous one first', () => {
+    call('diffRun', { blendValue: DIFFERENCE });
+    call('diffContrast', { enabled: true, level: 'medium' });
+    demo.sim.clearSelection();
+    seq().vTracks[0].items[1].setSelected(true); // SH020 plate → comp from the Project panel
+    const r = call('diffRun', { blendValue: DIFFERENCE, normalValue: 0 });
+    expect(r.data.vfx.name).toBe('SH020_comp_v001.mov');
+    expect(blendOf(1, 0)).toBe(0); // SH010 comp back to Normal
+    expect(seq().vTracks[2].items).toHaveLength(0); // old inspection layer removed
+  });
+
   it('requires a check before toggles', () => {
     expect(call('diffBlend', { mode: 'toggle' }).code).toBe('NO_DIFF');
   });

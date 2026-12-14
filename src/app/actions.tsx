@@ -65,7 +65,7 @@ export function useVfx() {
   const run = useCallback(
     () =>
       guarded(
-        () => call<DiffSummary>('diffRun', { blendValue: settings.blendDifference }, 'diffRun'),
+        () => call<DiffSummary>('diffRun', { blendValue: settings.blendDifference, normalValue: settings.blendNormal }, 'diffRun'),
         (d) =>
           toast(
             'success',
@@ -73,7 +73,7 @@ export function useVfx() {
             `${d.vfx.name} over ${d.original.name}${d.alignedFrom ? ' — aligned to V' + (d.vfx.track + 1) : ''}`,
           ),
       ),
-    [call, settings.blendDifference],
+    [call, settings.blendDifference, settings.blendNormal],
   );
 
   const setBlend = useCallback(

@@ -233,6 +233,7 @@ var PQA = (function () {
             var clips = tracks[t].clips;
             for (var c = 0; c < clips.numItems; c++) {
                 if (exclude && sameItem(clips[c], exclude)) { continue; }
+                if (isInspection(clips[c])) { continue; } // never pair with PQA Inspect / adjustment layers
                 var cs = ticksOf(clips[c].start);
                 var ce = ticksOf(clips[c].end);
                 var amount = overlap(start, end, cs, ce);
@@ -466,6 +467,19 @@ var PQA = (function () {
     function isAdjustmentItem(pi) {
         try { if (typeof pi.isAdjustmentLayer === "function" && pi.isAdjustmentLayer()) { return true; } } catch (e) { /* older builds */ }
         return /adjustment layer|einstellungsebene|calque d.?effets|\uC870\uC815 \uB808\uC774\uC5B4|\u8ABF\u6574\u30EC\u30A4\u30E4\u30FC/i.test(pi.name);
+    }
+
+    /** PQA's own inspection layer, or any adjustment-layer clip: never an original or a VFX clip. */
+    function isInspection(item) {
+        if (!item) { return false; }
+        if (item.name === INSPECT_NAME) { return true; }
+        try { return item.projectItem ? isAdjustmentItem(item.projectItem) : false; } catch (e) { return false; }
+    }
+
+    function withoutInspection(entries) {
+        var out = [];
+        for (var i = 0; i < entries.length; i++) { if (!isInspection(entries[i].item)) { out.push(entries[i]); } }
+        return out;
     }
 
     function findAdjustmentItem(preferredName) {
@@ -719,6 +733,7 @@ var PQA = (function () {
 
     function vfxEntryOf(seq, st) {
         var e = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
+        if (e && isInspection(e.item)) { e = null; }
         if (!e) { throw PQAError("VFX_MISSING", "The VFX clip is no longer at V" + (st.vfx.track + 1) + " - run the check again."); }
         return e;
     }
@@ -746,7 +761,7 @@ var PQA = (function () {
      *  * nothing selected         -> clips under the playhead.
      */
     function resolvePair(seq) {
-        var sel = selectedEntries(seq, "video");
+        var sel = withoutInspection(selectedEntries(seq, "video"));
         var pos;
         if (sel.length >= 2) {
             var top = sel[0];
@@ -773,6 +788,7 @@ var PQA = (function () {
         }
         pos = ticksOf(seq.getPlayerPosition());
         var orig = clipAt(seq, "video", 0, pos);
+        if (orig && isInspection(orig.item)) { orig = null; }
         if (!orig) { throw PQAError("NO_TARGET", "Select the VFX clip (or the original on V1) in the Timeline."); }
         var vfx = bestOverlap(seq, seq.videoTracks.numTracks - 1, 1, orig.start, orig.end, orig.item);
         if (vfx) { return { original: orig, vfx: vfx, media: null }; }
@@ -781,10 +797,65 @@ var PQA = (function () {
         throw PQAError("NO_VFX", "No VFX clip found above \"" + orig.item.name + "\".");
     }
 
-    /** payload: { blendValue, contrast?: { level, adjustmentName } } */
+    /** The original + VFX clips of the saved session, if both are still where we left them. */
+    function trackedPair(seq, st) {
+        if (!st) { return null; }
+        var o = clipStartingAt(seq, "video", st.original.track, st.original.start);
+        var v = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
+        if (!o || !v || isInspection(o.item) || isInspection(v.item)) { return null; }
+        return { original: o, vfx: v, media: null };
+    }
+
+    /** True when the user's selection (ignoring inspection layers) is empty or only holds the tracked pair. */
+    function selectionIsTrackedPair(seq, pair) {
+        var sel = withoutInspection(selectedEntries(seq, "video"));
+        for (var i = 0; i < sel.length; i++) {
+            if (!sameItem(sel[i].item, pair.original.item) && !sameItem(sel[i].item, pair.vfx.item)) { return false; }
+        }
+        return true;
+    }
+
+    /** Undo a session: previous blend, crop cleared, inspection layer removed, state forgotten. */
+    function restoreSession(seq, st, normal, blendValue) {
+        var restored = [];
+        var removed = false;
+        var e = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
+        if (e && !isInspection(e.item)) {
+            var back = st.prevBlend;
+            if (back === undefined || back === null || back === blendValue) { back = normal; }
+            setBlend(e.item, back);
+            var crop = findComponent(e.item, MATCH_CROP, "Crop");
+            if (crop) { setCrop(crop, 0, 0); }
+            restored.push(e.item.name);
+        }
+        if (st.contrast) {
+            var c = clipStartingAt(seq, "video", st.contrast.track, st.original.start);
+            if (c && isInspection(c.item)) { c.item.remove(false, true); removed = true; }
+        }
+        clearState(seq);
+        return { restored: restored, removedInspection: removed };
+    }
+
+    /**
+     * payload: { blendValue, normalValue }
+     * Re-running while a session is active re-uses the tracked original/VFX pair (B-1: the
+     * PQA Inspect layer on V3 must never be mistaken for the VFX clip). Starting a check on a
+     * different pair restores the previous session first so nothing is left orphaned.
+     */
     function cmdDiffRun(p) {
         var seq = activeSeq();
         var blendValue = p && p.blendValue !== undefined ? p.blendValue : 23;
+        var normalValue = p && p.normalValue !== undefined ? p.normalValue : 0;
+        var prevState = loadState(seq);
+        var tracked = trackedPair(seq, prevState);
+        if (tracked && selectionIsTrackedPair(seq, tracked)) {
+            setBlend(tracked.vfx.item, blendValue);
+            prevState.blend = "difference";
+            prevState.alignedFrom = null;
+            saveState(seq, prevState);
+            return diffSummary(seq);
+        }
+        if (prevState) { restoreSession(seq, prevState, normalValue, blendValue); }
         var pair = resolvePair(seq);
         var orig = pair.original;
         var target = orig.track + 1;
@@ -884,6 +955,7 @@ var PQA = (function () {
         var st = requireState(seq);
         var level = p.level || "medium";
         var existing = st.contrast ? clipStartingAt(seq, "video", st.contrast.track, st.original.start) : null;
+        if (existing && !isInspection(existing.item)) { existing = null; }
 
         if (!p.enabled) {
             if (existing) { existing.item.remove(false, true); }
@@ -960,29 +1032,14 @@ var PQA = (function () {
             // No session state (e.g. Premiere restarted): restore the selected clips above V1.
             var sel = selectedEntries(seq, "video");
             for (var i = 0; i < sel.length; i++) {
-                if (sel[i].track === 0) { continue; }
+                if (sel[i].track === 0 || isInspection(sel[i].item)) { continue; }
                 setBlend(sel[i].item, normal);
                 restored.push(sel[i].item.name);
             }
             if (restored.length === 0) { throw PQAError("NO_DIFF", "Nothing to restore - no active difference check and no clip above V1 selected."); }
             return { restored: restored, removedInspection: false };
         }
-        var removed = false;
-        var e = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
-        if (e) {
-            var back = st.prevBlend;
-            if (back === undefined || back === null || (p && back === p.blendValue)) { back = normal; }
-            setBlend(e.item, back);
-            var crop = findComponent(e.item, MATCH_CROP, "Crop");
-            if (crop) { setCrop(crop, 0, 0); }
-            restored.push(e.item.name);
-        }
-        if (st.contrast) {
-            var c = clipStartingAt(seq, "video", st.contrast.track, st.original.start);
-            if (c) { c.item.remove(false, true); removed = true; }
-        }
-        clearState(seq);
-        return { restored: restored, removedInspection: removed };
+        return restoreSession(seq, st, normal, p ? p.blendValue : undefined);
     }
 
     function cmdDiffState() {
