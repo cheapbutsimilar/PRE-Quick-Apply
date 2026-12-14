@@ -35,6 +35,8 @@ export interface HostAdapter {
   call<T = unknown>(command: HostCommand, payload?: unknown): Promise<T>;
   /** Open the floating palette window (CEP only). */
   openPalette?: () => void;
+  /** Bring up the docked main panel (from the palette window). */
+  openPanel?: () => void;
   /** Close this window (palette mode). */
   close?: () => void;
 }

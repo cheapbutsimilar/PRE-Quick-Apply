@@ -1,6 +1,5 @@
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Search, Sparkles, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Keyboard, Search, Settings2, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useExecutor, type ExecuteOptions } from '../../app/actions';
 import { useHost } from '../../app/HostProvider';
 import { useCatalog } from '../../app/useCatalog';
@@ -10,21 +9,26 @@ import { useStore } from '../../lib/store/createStore';
 import { favoritesStore, frecencyBoosts, recentsStore, settingsStore, toggleFavorite } from '../../lib/store/stores';
 import { cn } from '../ui/cn';
 import { Kbd } from '../ui/Kbd';
-import { spring } from '../ui/motion';
 import { ResultRow } from './ResultRow';
+import { ShortcutHelp } from './ShortcutHelp';
 
 type Row = { type: 'header'; label: string; key: string } | { type: 'item'; result: SearchResult; key: string };
 
 export interface CommandPaletteProps {
+  /**
+   * docked — Search tab inside the panel (filter row, compact footer)
+   * modal  — Ctrl+K Quick Apply that replaces the whole panel
+   * window — the floating "PRE Quick Apply – Palette" extension (FX Console style)
+   */
   variant: 'docked' | 'modal' | 'window';
   onClose?: () => void;
+  /** Gear button (modal / window). */
+  onOpenSettings?: () => void;
   /** Focus the input on mount and whenever this number changes. */
   focusSignal?: number;
 }
 
-const PLACEHOLDERS = ['Search effects, transitions, presets…', "Try 'g b' → Gaussian Blur", "Try 'w s' → Warp Stabilizer", "Try 'l c' → Lumetri Color", '한글 · 초성 검색: ㄷㅈㅂ → 디졸브'];
-
-export function CommandPalette({ variant, onClose, focusSignal = 0 }: CommandPaletteProps) {
+export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal = 0 }: CommandPaletteProps) {
   const { items, unverified } = useCatalog();
   const favorites = useStore(favoritesStore);
   const recents = useStore(recentsStore);
@@ -36,10 +40,11 @@ export function CommandPalette({ variant, onClose, focusSignal = 0 }: CommandPal
   const [filter, setFilter] = useState<CatalogFilter>('all');
   const [active, setActive] = useState(0);
   const [running, setRunning] = useState<string | null>(null);
-  const [placeholder, setPlaceholder] = useState(0);
+  const [help, setHelp] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const layoutGroup = useId();
+  const listId = useId();
+  const quick = variant !== 'docked';
 
   const favSet = useMemo(() => new Set(favorites), [favorites]);
   const boosts = useMemo(() => frecencyBoosts(recents), [recents]);
@@ -67,7 +72,7 @@ export function CommandPalette({ variant, onClose, focusSignal = 0 }: CommandPal
       }
     };
     section('Favorites', favorites.map((id) => poolById.get(id)).filter((i): i is CatalogItem => !!i));
-    section('Recent', recents.map((r) => poolById.get(r.id)).filter((i): i is CatalogItem => !!i).slice(0, 6));
+    section('Recent', recents.map((r) => poolById.get(r.id)).filter((i): i is CatalogItem => !!i).slice(0, 8));
     section(
       filter === 'all' ? 'Suggested' : FILTERS.find((f) => f.id === filter)!.label,
       search(pool, '', { boosts, limit: filter === 'all' ? 24 : 200 }).map((r) => r.item),
@@ -78,15 +83,24 @@ export function CommandPalette({ variant, onClose, focusSignal = 0 }: CommandPal
   const itemRows = useMemo(() => rows.filter((r): r is Extract<Row, { type: 'item' }> => r.type === 'item'), [rows]);
   const current = itemRows[Math.min(active, itemRows.length - 1)]?.result.item;
 
-  useEffect(() => {
+  const focusInput = useCallback((select = false) => {
     inputRef.current?.focus();
-  }, [focusSignal]);
+    if (select) inputRef.current?.select();
+  }, []);
 
+  useEffect(() => focusInput(), [focusSignal, focusInput]);
+
+  // Floating window: every time it is brought up (shortcut / menu), focus + select the query.
   useEffect(() => {
-    if (query) return;
-    const id = window.setInterval(() => setPlaceholder((p) => (p + 1) % PLACEHOLDERS.length), 3200);
-    return () => window.clearInterval(id);
-  }, [query]);
+    if (variant !== 'window') return;
+    const onFocus = () => focusInput(true);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [variant, focusInput]);
 
   useEffect(() => {
     const el = listRef.current?.querySelector('[data-active]');
@@ -109,192 +123,218 @@ export function CommandPalette({ variant, onClose, focusSignal = 0 }: CommandPal
     [execute, running, variant, onClose, host],
   );
 
-  const move = (delta: number) => {
-    if (itemRows.length === 0) return;
-    setActive((a) => (a + delta + itemRows.length) % itemRows.length);
+  const setFilterAndReset = (f: CatalogFilter) => {
+    setFilter(f);
+    setActive(0);
+  };
+
+  const close = () => {
+    if (onClose) onClose();
+    else if (variant === 'window') host.close?.();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const mod = e.metaKey || e.ctrlKey;
-    if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
+    const step = (delta: number) => {
       e.preventDefault();
-      move(1);
-    } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) {
+      if (itemRows.length) setActive((a) => (a + delta + itemRows.length) % itemRows.length);
+    };
+    if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) step(1);
+    else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) step(-1);
+    else if (e.key === 'PageDown') {
       e.preventDefault();
-      move(-1);
-    } else if (e.key === 'PageDown') {
-      e.preventDefault();
-      setActive((a) => Math.min(itemRows.length - 1, a + 8));
+      setActive((a) => Math.min(itemRows.length - 1, a + 10));
     } else if (e.key === 'PageUp') {
       e.preventDefault();
-      setActive((a) => Math.max(0, a - 8));
+      setActive((a) => Math.max(0, a - 10));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (!current) return;
-      void run(current, e.altKey ? { placement: 'start' } : e.shiftKey ? { placement: 'both' } : undefined);
+      if (current) void run(current, e.altKey ? { placement: 'start' } : e.shiftKey ? { placement: 'both' } : undefined);
     } else if (mod && e.code === 'KeyD') {
       e.preventDefault();
       if (current) toggleFavorite(current.id);
     } else if (e.key === 'Tab') {
       e.preventDefault();
       const i = FILTERS.findIndex((f) => f.id === filter);
-      setFilter(FILTERS[(i + (e.shiftKey ? -1 : 1) + FILTERS.length) % FILTERS.length].id);
-      setActive(0);
+      setFilterAndReset(FILTERS[(i + (e.shiftKey ? -1 : 1) + FILTERS.length) % FILTERS.length].id);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (query) {
+      if (help) setHelp(false);
+      else if (query) {
         setQuery('');
         setActive(0);
-      }
-      else if (onClose) onClose();
-      else if (variant === 'window') host.close?.();
+      } else close();
     }
   };
 
-  const isTransition = current?.kind === 'video-transition' || current?.kind === 'audio-transition';
   let itemIndex = -1;
+  const filterLabel = FILTERS.find((f) => f.id === filter)!.label;
 
   return (
-    <div className={cn('flex min-h-0 flex-col', variant !== 'docked' && 'h-full')}>
-      {/* search field */}
-      <div className="relative flex items-center gap-2.5 px-3 pt-3">
-        <div className="relative flex h-11 flex-1 items-center gap-2.5 rounded-[12px] bg-black/25 px-3 ring-1 ring-white/[0.08] transition-shadow focus-within:ring-accent/50 focus-within:shadow-[0_0_0_4px_rgba(124,140,255,0.12)]">
-          <Search className="h-4 w-4 shrink-0 text-ink-300" />
-          <div className="relative min-w-0 flex-1">
-            <input
-              ref={inputRef}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(0);
-              }}
-              onKeyDown={onKeyDown}
-              autoFocus
-              spellCheck={false}
-              autoComplete="off"
-              role="combobox"
-              aria-expanded="true"
-              aria-controls={`${layoutGroup}-list`}
-              aria-label="Search effects and commands"
-              className="w-full bg-transparent text-[14px] text-white outline-none placeholder:text-transparent"
-            />
-            {!query && (
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={placeholder}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={spring.smooth}
-                  className="pointer-events-none absolute inset-0 truncate text-[14px] leading-[20px] text-ink-400"
-                >
-                  {PLACEHOLDERS[placeholder]}
-                </motion.span>
-              </AnimatePresence>
-            )}
-          </div>
-          {query ? (
-            <button type="button" aria-label="Clear search" onClick={() => {
-                setQuery('');
-                setActive(0);
-                inputRef.current?.focus();
-              }} className="rounded-md p-0.5 text-ink-400 hover:bg-white/10 hover:text-white">
-              <X className="h-3.5 w-3.5" />
+    <div className={cn('relative flex min-h-0 flex-col', quick && 'h-full bg-ui-raised')}>
+      {/* ── search bar ── */}
+      {quick ? (
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-ui-line px-3">
+          <Search className="h-4 w-4 shrink-0 text-ui-muted" strokeWidth={1.75} />
+          <SearchInput inputRef={inputRef} query={query} setQuery={setQuery} setActive={setActive} onKeyDown={onKeyDown} listId={listId} big />
+          {filter !== 'all' && (
+            <button type="button" onClick={() => setFilterAndReset('all')} title="Filter (Tab to cycle, click to clear)" className="shrink-0 rounded-sm border border-ui-line2 px-1.5 text-[11px] text-ui-dim hover:text-ui-text">
+              {filterLabel}
             </button>
-          ) : (
-            variant === 'docked' && <Kbd keys="Ctrl+K" subtle />
+          )}
+          {(onOpenSettings || host.openPanel) && (
+            <button
+              type="button"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => (onOpenSettings ? onOpenSettings() : host.openPanel?.())}
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-ui-muted hover:bg-ui-hover hover:text-ui-text"
+            >
+              <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
           )}
         </div>
-      </div>
-
-      {/* filter chips */}
-      <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1 pt-2.5">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => {
-              setFilter(f.id);
-              setActive(0);
-              inputRef.current?.focus();
-            }}
-            className={cn(
-              'relative shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors',
-              filter === f.id ? 'text-white' : 'text-ink-400 hover:text-ink-100',
+      ) : (
+        <div className="shrink-0 px-2.5 pt-2.5">
+          <div className="flex h-7 items-center gap-2 rounded-md border border-ui-line bg-ui-field px-2 focus-within:border-ui-accent">
+            <Search className="h-3.5 w-3.5 shrink-0 text-ui-muted" strokeWidth={1.75} />
+            <SearchInput inputRef={inputRef} query={query} setQuery={setQuery} setActive={setActive} onKeyDown={onKeyDown} listId={listId} />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('');
+                  setActive(0);
+                  focusInput();
+                }}
+                className="text-ui-faint hover:text-ui-text"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            ) : (
+              <Kbd keys="Ctrl+K" />
             )}
-          >
-            {filter === f.id && (
-              <motion.span layoutId={`chip-${layoutGroup}`} transition={spring.layout} className="absolute inset-0 -z-0 rounded-full bg-white/[0.09] ring-1 ring-white/[0.1]" />
-            )}
-            <span className="relative">{f.label}</span>
-          </button>
-        ))}
-      </div>
+          </div>
+          <div className="no-scrollbar flex gap-3 overflow-x-auto px-0.5 pb-1 pt-2">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => {
+                  setFilterAndReset(f.id);
+                  focusInput();
+                }}
+                className={cn('shrink-0 text-[11px]', filter === f.id ? 'text-ui-text underline decoration-ui-accent decoration-2 underline-offset-[5px]' : 'text-ui-muted hover:text-ui-dim')}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {/* results */}
-      <div ref={listRef} id={`${layoutGroup}-list`} role="listbox" aria-label="Results" className="relative min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-        <LayoutGroup id={layoutGroup}>
-          {rows.map((row) => {
-            if (row.type === 'header') {
-              return (
-                <div key={row.key} className="px-3 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-400">
-                  {row.label}
-                </div>
-              );
-            }
-            itemIndex++;
-            const idx = itemIndex;
-            const { item, positions } = row.result;
+      {/* ── results ── */}
+      <div ref={listRef} id={listId} role="listbox" aria-label="Results" className={cn('relative min-h-0 flex-1 overflow-y-auto py-1', !quick && 'border-t border-ui-line')}>
+        {rows.map((row) => {
+          if (row.type === 'header') {
             return (
-              <ResultRow
-                key={row.key}
-                item={item}
-                positions={positions}
-                active={idx === active}
-                favorite={favSet.has(item.id)}
-                unverified={unverified.has(item.id)}
-                running={running === item.id}
-                layoutGroup={layoutGroup}
-                onHover={() => idx !== active && setActive(idx)}
-                onRun={() => void run(item)}
-                onToggleFavorite={() => toggleFavorite(item.id)}
-              />
+              <div key={row.key} className="section-label px-2.5 pb-0.5 pt-2 first:pt-1">
+                {row.label}
+              </div>
             );
-          })}
-        </LayoutGroup>
-        {itemRows.length === 0 && (
-          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-            <Sparkles className="h-5 w-5 text-ink-400" />
-            <div className="text-[13px] text-ink-200">No matches for “{query}”</div>
-            <div className="text-[11.5px] text-ink-400">Try first letters — “g b”, “w s”, “cd” — or Sync Installed Effects for third-party plug-ins.</div>
-          </motion.div>
-        )}
+          }
+          itemIndex++;
+          const idx = itemIndex;
+          const { item, positions } = row.result;
+          return (
+            <ResultRow
+              key={row.key}
+              item={item}
+              positions={positions}
+              dense={!quick}
+              active={idx === active}
+              favorite={favSet.has(item.id)}
+              unverified={unverified.has(item.id)}
+              running={running === item.id}
+              onHover={() => idx !== active && setActive(idx)}
+              onRun={() => void run(item)}
+              onToggleFavorite={() => toggleFavorite(item.id)}
+            />
+          );
+        })}
+        {itemRows.length === 0 && <div className="px-3 py-3 text-ui-muted">No matches for “{query}”. Try first letters — g b, w s, ㄷㅈㅂ.</div>}
       </div>
 
-      {/* footer */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-t hairline px-3 text-[11px] text-ink-400">
-        <span className="truncate">
-          {itemRows.length} {itemRows.length === 1 ? 'result' : 'results'}
-          {current && <span className="hidden text-ink-500 min-[380px]:inline"> · {current.category}</span>}
+      {/* ── shortcut help popover ── */}
+      {help && (
+        <div className="absolute inset-x-2 bottom-8 z-10 rounded-md border border-ui-line2 bg-ui-raised p-3 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+          <button type="button" aria-label="Close shortcut help" onClick={() => setHelp(false)} className="absolute right-2 top-2 text-ui-faint hover:text-ui-text">
+            <X className="h-3 w-3" />
+          </button>
+          <ShortcutHelp />
+        </div>
+      )}
+
+      {/* ── one-line footer ── */}
+      <div className="flex h-6 shrink-0 items-center gap-3 whitespace-nowrap border-t border-ui-line px-2.5 text-[11px] text-ui-muted">
+        <span className="flex items-center gap-1">
+          {current?.kind === 'command' ? 'Run' : 'Apply'} <Kbd keys="Enter" />
         </span>
-        <span className="flex shrink-0 items-center gap-3">
+        {quick ? (
           <span className="flex items-center gap-1">
-            <Kbd keys="Enter" subtle /> {current?.kind === 'command' ? 'Run' : 'Apply'}
+            Close <Kbd keys="Esc" />
           </span>
-          {isTransition && (
-            <span className="hidden items-center gap-1 min-[420px]:flex">
-              <Kbd keys="Alt+Enter" subtle /> Start
-            </span>
-          )}
-          <span className="hidden items-center gap-1 min-[360px]:flex">
-            <Kbd keys="Ctrl+D" subtle /> Fav
+        ) : (
+          <span className="hidden items-center gap-1 min-[340px]:flex">
+            Favorite <Kbd keys="Ctrl+D" />
           </span>
-          <span className="hidden items-center gap-1 min-[460px]:flex">
-            <Kbd keys="Tab" subtle /> Filter
-          </span>
-        </span>
+        )}
+        <button type="button" onClick={() => setHelp((h) => !h)} aria-expanded={help} className={cn('flex items-center gap-1 hover:text-ui-text', help && 'text-ui-text')}>
+          <Keyboard className="h-3 w-3" strokeWidth={1.75} /> Keyboard Shortcut
+        </button>
+        <span className="ml-auto truncate">{itemRows.length} items</span>
       </div>
     </div>
+  );
+}
+
+function SearchInput({
+  inputRef,
+  query,
+  setQuery,
+  setActive,
+  onKeyDown,
+  listId,
+  big,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  query: string;
+  setQuery: (q: string) => void;
+  setActive: (n: number) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  listId: string;
+  big?: boolean;
+}) {
+  return (
+    <input
+      ref={inputRef}
+      value={query}
+      onChange={(e) => {
+        setQuery(e.target.value);
+        setActive(0);
+      }}
+      onKeyDown={onKeyDown}
+      autoFocus
+      spellCheck={false}
+      autoComplete="off"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls={listId}
+      aria-label="Search effects and commands"
+      placeholder={big ? 'Search effects, transitions, presets, commands' : 'Search effects…  (g b, w s, ㄷㅈㅂ)'}
+      className={cn('min-w-0 flex-1 bg-transparent text-ui-text outline-none placeholder:text-ui-faint', big ? 'text-[14px]' : 'text-[12px]')}
+    />
   );
 }

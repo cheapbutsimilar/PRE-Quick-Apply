@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 
-/** Render text with matched character positions emphasised. */
+/** Render text with matched character positions in semibold white. */
 export function Highlight({ text, positions }: { text: string; positions: readonly number[] }) {
   if (positions.length === 0) return <>{text}</>;
   const set = new Set(positions);
@@ -15,9 +15,9 @@ export function Highlight({ text, positions }: { text: string; positions: readon
     <>
       {chunks.map((c, i) =>
         c.hit ? (
-          <mark key={i} className="rounded-[3px] bg-accent/20 px-[1px] text-white">
+          <b key={i} className="font-semibold text-white">
             {c.s}
-          </mark>
+          </b>
         ) : (
           <Fragment key={i}>{c.s}</Fragment>
         ),

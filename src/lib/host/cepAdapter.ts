@@ -2,6 +2,7 @@ import { CSInterface, SystemPath } from './csinterface';
 import { HostError, type HostAdapter, type HostCommand } from './types';
 
 export const PALETTE_EXTENSION_ID = 'com.prequickapply.panel.palette';
+export const MAIN_EXTENSION_ID = 'com.prequickapply.panel.main';
 
 /** Turn any string into a safe ExtendScript (ES3) string literal. */
 export function jsxString(s: string): string {
@@ -67,6 +68,7 @@ export function createCepAdapter(): HostAdapter {
       return env.data as T;
     },
     openPalette: () => cs.requestOpenExtension(PALETTE_EXTENSION_ID),
+    openPanel: () => cs.requestOpenExtension(MAIN_EXTENSION_ID),
     close: () => cs.closeExtension(),
   };
 }

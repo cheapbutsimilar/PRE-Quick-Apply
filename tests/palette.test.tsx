@@ -92,9 +92,45 @@ describe('command palette (UI)', () => {
     await waitFor(() => expect(blend()).toBe(0));
   });
 
-  it('palette window mode renders only the palette', () => {
+  it('palette window mode renders only the palette (no tabs, header or filter chips)', () => {
     setup(true);
     expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByText('PRE Quick Apply')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Transitions' })).toBeNull();
     expect(screen.getByRole('listbox')).toBeTruthy();
+    expect(screen.getByText('Close')).toBeTruthy();
+  });
+
+  it('Ctrl+K Quick Apply hides header and tabs; Esc brings the panel back', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('tab', { name: 'VFX Check' }));
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true });
+    });
+    expect(screen.getByRole('dialog', { name: 'Quick apply' })).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByText('PRE Quick Apply')).toBeNull();
+    const input = screen.getByRole('combobox', { name: /search effects/i });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'VFX Check' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('rows show a single-line Effects-panel path and an Apply badge on the active row', () => {
+    const input = setup(true);
+    fireEvent.change(input, { target: { value: 'g b' } });
+    const first = screen.getAllByRole('option')[0];
+    expect(first.getAttribute('aria-selected')).toBe('true');
+    expect(first.textContent).toContain('Video Effects > Blur & Sharpen');
+    expect(first.textContent).toContain('Apply');
+    expect(screen.getAllByRole('option')[1].textContent).not.toContain('Apply');
+  });
+
+  it('footer explains how to bind a Premiere keyboard shortcut', () => {
+    setup(true);
+    fireEvent.click(screen.getByRole('button', { name: /keyboard shortcut/i }));
+    expect(screen.getByText('Open the palette with one key')).toBeTruthy();
+    expect(screen.getByTitle('Copy menu name').textContent).toContain('PRE Quick Apply – Palette');
   });
 });

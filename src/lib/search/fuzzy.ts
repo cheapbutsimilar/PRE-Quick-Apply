@@ -203,8 +203,8 @@ export function search(items: readonly CatalogItem[], query: string, opts: Searc
       best = scoreText(item.name, q);
       for (const kw of item.keywords ?? []) {
         const m = scoreText(kw, q);
-        if (m && (!best || m.score * 0.82 > best.score)) {
-          best = { score: m.score * 0.82, positions: best?.positions ?? [] };
+        if (m && (!best || m.score * 0.72 > best.score)) {
+          best = { score: m.score * 0.72, positions: best?.positions ?? [] };
           via = 'keyword';
         }
       }

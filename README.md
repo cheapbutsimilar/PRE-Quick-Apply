@@ -2,11 +2,13 @@
 
 **Raycast-style effect search & quick apply for Adobe Premiere Pro — plus a 1-click VFX Difference Checker (VFX 검수 원클릭 매크로).**
 
-Inspired by AE Quick Apply and Excalibur, with a beUI-inspired interface: frosted glass, spring motion, dark mode and a keyboard-first command palette.
+[![CI](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml)
 
-![Panel next to the browser dev-mode mock of Premiere: difference check active, high-contrast inspection on V3](docs/overview.png)
+Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interface is a restrained, native-feeling dark NLE UI: graphite surfaces, 1px hairlines, monochrome icons and a single selection blue.
 
-<p align="center"><img src="docs/palette.png" width="520" alt="Floating Quick-Apply palette: 'g b' → Gaussian Blur" /></p>
+<p align="center"><img src="docs/palette.png" width="560" alt="Floating Quick-Apply palette: 'g b' → Gaussian Blur" /></p>
+
+![Docked panel next to the browser dev-mode mock of Premiere: difference check active, high-contrast inspection on V3](docs/overview.png)
 
 ---
 
@@ -14,6 +16,7 @@ Inspired by AE Quick Apply and Excalibur, with a beUI-inspired interface: froste
 
 - [Features](#features)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [Design](#design)
 - [Compatibility](#compatibility)
 - [Quick start](#quick-start)
 - [Installing in Premiere Pro (debug mode)](#installing-in-premiere-pro-debug-mode)
@@ -29,7 +32,8 @@ Inspired by AE Quick Apply and Excalibur, with a beUI-inspired interface: froste
 
 ### A · Quick Search & Apply
 
-- **Docked panel _and_ floating palette.** The panel has a docked search tab plus a `Ctrl/⌘ K` modal palette. A second CEP extension, _PRE Quick Apply – Palette_, opens as a modeless floating window that closes itself after applying (like Excalibur).
+- **Docked panel _and_ an FX Console–style Quick Apply palette.** The panel has a docked Search tab. `Ctrl/⌘ K` switches the panel into Quick Apply mode. A second CEP extension, _PRE Quick Apply – Palette_, opens as a floating window that you can bind to a Premiere keyboard shortcut; it re-focuses its search field whenever it is brought up and closes itself after applying.
+- **Distraction-free Quick Apply.** Both Quick Apply modes hide the header, tabs and status. You get one auto-focused search field (plus a small settings button), dense one-line rows (`[icon] Effect Name ……… Video Effects > Blur & Sharpen`) with a solid blue bar and an `Apply ↵` badge on the active row, and a one-line footer: `Apply Enter · Close Esc · Keyboard Shortcut`.
 - **Keyboard first.** Use `↑ ↓` to move, `Enter` to apply, `Alt+Enter` / `Shift+Enter` to place a transition at the start / on both edges, `Tab` to cycle filters, `Ctrl+D` to favorite and `Esc` to clear or close.
 - **Smart fuzzy search** (`src/lib/search/fuzzy.ts`):
   - word-prefix tokens: `w s` → **W**arp **S**tabilizer, `g b` → **G**aussian **B**lur, `l c` → **L**umetri **C**olor, `gaus bl`
@@ -57,7 +61,7 @@ Inspired by AE Quick Apply and Excalibur, with a beUI-inspired interface: froste
 
 - `npm run dev` runs the **real `jsx/host.jsx`** in the browser against a simulated Premiere ExtendScript + QE DOM (`src/mock/`). The dev page shows a mock **Program Monitor**: it composites the timeline with CSS (`mix-blend-mode: difference`, crop, Levels gain, …), so you can see exactly what the macro does. It also shows a clickable timeline and a project panel.
 - CEP HMR mode (`npm run link -- --dev`) loads the Vite dev server inside Premiere.
-- 71 tests check `host.jsx` for ES3 compatibility, drive the macros against the simulated DOM, cover search ranking, round-trip the CEP bridge and exercise the UI end to end.
+- 79 tests check `host.jsx` for ES3 compatibility, drive the macros against the simulated DOM, cover search ranking, round-trip the CEP bridge and exercise the UI end to end.
 
 ---
 
@@ -78,7 +82,28 @@ Inspired by AE Quick Apply and Excalibur, with a beUI-inspired interface: froste
 | | `Tab` / `Shift+Tab` | Cycle filter: All · Video · Audio · Transitions · Presets · Commands |
 | | `Esc` | Clear the query, then close the palette |
 
-> These shortcuts work while the panel has focus. CEP cannot register global Premiere shortcuts. To open the floating palette from the keyboard, assign a shortcut to its Window ▸ Extensions menu entry, if your Premiere version lists it in the Keyboard Shortcuts editor.
+These shortcuts work while the panel has focus. CEP cannot register global Premiere shortcuts, so open the floating palette through a Premiere keyboard shortcut bound to its menu item:
+
+1. Open **Edit ▸ Keyboard Shortcuts…** (Windows, `Ctrl+Alt+K`) or **Premiere Pro ▸ Keyboard Shortcuts…** (macOS, `⌥⌘K`).
+2. Search for **PRE Quick Apply – Palette**. It is listed under Application ▸ Window ▸ Extensions. The footer's **Keyboard Shortcut** button has a one-click copy of this name.
+3. Assign a free key such as `Shift+Space` or `Ctrl+Space`. Press it to open the palette, type, press `Enter` to apply and `Esc` to close, the same way FX Console works.
+
+If your Premiere build doesn't list extension menu items, bind the menu title at the OS level instead: macOS **System Settings ▸ Keyboard ▸ Keyboard Shortcuts ▸ App Shortcuts**, or a tool such as AutoHotkey on Windows.
+
+---
+
+## Design
+
+The UI is meant to sit next to Premiere's own panels without drawing attention:
+
+- Neutral charcoal and graphite surfaces from `#141414` to `#1E1E1E`, with crisp 1px `#2D2D2D` hairlines.
+- Monochrome `#8E8E93` icons and secondary text.
+- One accent, `#2680EB`, used only for selection, focus, the active tab underline and the primary action.
+- No gradients, glows, coloured badges or decorative pills.
+- Compact 12px system typography (Adobe Clean or Segoe UI or SF) with tabular numbers.
+- Short opacity fades only. "Reduce motion" turns them off.
+
+The tokens live in `tailwind.config.ts` (`ui.*`).
 
 ---
 
@@ -223,6 +248,9 @@ Star an item (`Ctrl+D`) to pin it to **Favorites**. Recently used items appear u
 | Two or more clips | The lowest track (earliest) | The top-most |
 | Only the original on V1 | The selected clip | The overlapping clip above it, otherwise the footage selected in the **Project panel**. Drop a fresh delivery straight from the bin: select the plate, select the comp in the bin, press `Alt+D`. |
 | Nothing | The clip under the playhead on V1 | The top-most overlapping clip above it |
+| **Re-run while a check is active** | The tracked original | The tracked VFX clip. Its inspection layer and comparison state are kept. Selecting a *different* pair restores the previous check first. |
+
+Adjustment-layer clips, including the `PQA Inspect` layer, are never treated as an original or a VFX clip.
 
 The high-contrast layer needs one **Adjustment Layer** in the project (**File ▸ New ▸ Adjustment Layer**, once). PRE Quick Apply finds it by name, in any of several UI languages. It never modifies the original item.
 
@@ -254,6 +282,7 @@ PRE-Quick-Apply/
 ├─ jsx/host.jsx               ExtendScript host (ES3): apply, presets, difference checker, JSON
 ├─ uxp/manifest.json, icons/  UXP plug-in manifest (experimental)
 ├─ .debug                     Remote-debug ports 8088 / 8089
+├─ .github/workflows/ci.yml   Typecheck · test · build on push / PR
 ├─ scripts/
 │  ├─ enable-debug.mjs        PlayerDebugMode on/off for macOS + Windows
 │  ├─ link-extension.mjs      symlink / copy / HMR-dev install into CEP extensions
@@ -262,7 +291,7 @@ PRE-Quick-Apply/
 │  ├─ App.tsx, main.tsx       Shell: tabs, modal palette, global shortcuts, dev layout
 │  ├─ app/                    HostProvider (context + polling), actions (executor, VFX + library hooks), useCatalog
 │  ├─ components/
-│  │  ├─ palette/             CommandPalette, ResultRow, Highlight, KindIcon
+│  │  ├─ palette/             CommandPalette, ResultRow, Highlight, KindIcon, ShortcutHelp
 │  │  ├─ vfx/                 DiffChecker, TrackDiagram
 │  │  ├─ presets/ settings/ layout/ ui/   Slots, settings, header/tabs, Button/Segmented/Switch/Kbd/Toaster
 │  │  └─ dev/MockPremiere.tsx Browser-only Program Monitor + timeline + project panel
@@ -310,12 +339,14 @@ npm test
 
 | Suite | Covers |
 |---|---|
-| `host-jsx.test.ts` | Parses `host.jsx` with acorn `ecmaVersion: 3` and checks it is ASCII-only and free of ES5+ built-ins. Covers context, apply (matchName fallback, playhead fallback, audio, transitions, NOT_FOUND), preset capture/replay, and every difference-checker path: alignment, idempotency, Project-panel media, track creation, blend toggle, inspection layer, split/wipe and restore. |
+| `host-jsx.test.ts` | Parses `host.jsx` with acorn `ecmaVersion: 3` and checks it is ASCII-only and free of ES5+ built-ins. Covers context, apply (matchName fallback, playhead fallback, audio, transitions, NOT_FOUND), preset capture/replay, and every difference-checker path: alignment, idempotency, Project-panel media, track creation, blend toggle, inspection layer, split/wipe and restore. It also has regression tests for B-1: Run → High-contrast → Re-run keeps the V2 VFX clip, and `PQA Inspect` / adjustment layers are never picked as the VFX clip. |
 | `fuzzy.test.ts` | `w s`, `g b`, `l c`, acronyms, typos, aliases, popularity tie-breaks, frecency, highlight ranges, 초성 |
 | `catalog.test.ts` | Unique ids and matchNames, coverage, merging of installed lists |
 | `stores.test.ts` | Persistence, sanitising, recents, frecency |
 | `cep-bridge.test.ts` | A fake `window.__adobe_cep__` evaluates the exact `PQA.dispatch(...)` script text: escaping, error codes, palette detection |
-| `palette.test.tsx` | The real `<App/>` with the mock host: type and Enter apply, no stale-result race, arrows, favorites, filters, Esc, palette commands, `Alt+D` / `Alt+R` |
+| `palette.test.tsx` | The real `<App/>` with the mock host: type and Enter apply, no stale-result race, arrows, favorites, filters, Esc, palette commands, `Alt+D` / `Alt+R`. Also checks that Quick Apply mode hides the header and tabs, that rows show the Effects-panel path and Apply badge, and that the shortcut help opens. |
+
+**CI** (`.github/workflows/ci.yml`) runs `npm ci`, `tsc -b`, `npm test`, `npm run build` and `npm run build:uxp` on every push and pull request, and uploads `dist/` as an artifact.
 
 ---
 

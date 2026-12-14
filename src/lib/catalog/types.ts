@@ -38,6 +38,20 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   command: 'Command',
 };
 
+const KIND_GROUP: Record<ItemKind, string> = {
+  'video-effect': 'Video Effects',
+  'audio-effect': 'Audio Effects',
+  'video-transition': 'Video Transitions',
+  'audio-transition': 'Audio Transitions',
+  preset: 'Presets',
+  command: 'Commands',
+};
+
+/** "Video Effects > Blur & Sharpen" — the Effects-panel path shown on the right of each row. */
+export function itemPath(item: Pick<CatalogItem, 'kind' | 'category'>): string {
+  return `${KIND_GROUP[item.kind]} > ${item.category}`;
+}
+
 export type CatalogFilter = 'all' | 'video' | 'audio' | 'transitions' | 'presets' | 'commands';
 
 export const FILTERS: { id: CatalogFilter; label: string }[] = [

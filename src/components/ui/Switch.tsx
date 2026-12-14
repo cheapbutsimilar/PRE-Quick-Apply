@@ -1,6 +1,4 @@
-import { motion } from 'framer-motion';
 import { cn } from './cn';
-import { spring } from './motion';
 
 export function Switch({
   checked,
@@ -22,16 +20,12 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] ring-1 transition-colors duration-300',
-        checked ? 'bg-accent ring-accent-soft/40 shadow-glow' : 'bg-white/[0.08] ring-white/[0.08]',
+        'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-100',
+        checked ? 'bg-ui-accent' : 'bg-ui-line2',
         disabled && 'opacity-40',
       )}
     >
-      <motion.span
-        layout
-        transition={spring.bouncy}
-        className={cn('h-[18px] w-[18px] rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.4)]', checked ? 'ml-auto' : 'ml-0')}
-      />
+      <span className={cn('h-3 w-3 rounded-full bg-ui-text transition-transform duration-100', checked ? 'translate-x-[14px]' : 'translate-x-[2px]')} />
     </button>
   );
 }

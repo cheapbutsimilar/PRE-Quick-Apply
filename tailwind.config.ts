@@ -1,6 +1,9 @@
 import type { Config } from 'tailwindcss';
 
 /**
+ * Monochrome NLE palette (Premiere / After Effects-like): neutral graphite
+ * surfaces, 1px hairlines, muted icons and a single selection/focus blue.
+ *
  * Tailwind v3 is used on purpose: CEP 11/12 ships Chromium 88/99, which does
  * not support the modern CSS (oklch, @property, color-mix) Tailwind v4 emits.
  */
@@ -10,48 +13,31 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'SF Pro Text', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'SF Mono', 'Menlo', 'Consolas', 'monospace'],
+        sans: ['"Adobe Clean"', '"Segoe UI"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', 'Pretendard', '"Apple SD Gothic Neo"', '"Malgun Gothic"', 'system-ui', 'sans-serif'],
+        mono: ['"SF Mono"', 'Menlo', 'Consolas', '"Roboto Mono"', 'monospace'],
       },
       colors: {
-        ink: {
-          950: '#07080b',
-          900: '#0c0e13',
-          850: '#11141a',
-          800: '#161a22',
-          700: '#1f2430',
-          600: '#2a3040',
-          500: '#3a4256',
-          400: '#5b6479',
-          300: '#8891a6',
-          200: '#b6bdcc',
-          100: '#dde1ea',
-        },
-        accent: {
-          DEFAULT: '#7c8cff',
-          soft: '#a5b0ff',
-          deep: '#5562e8',
-        },
-        mint: '#4ade9b',
-        amber: '#fbbf5a',
-        rose: '#fb7185',
-      },
-      boxShadow: {
-        glass: '0 1px 0 0 rgba(255,255,255,0.06) inset, 0 0 0 1px rgba(255,255,255,0.06), 0 12px 40px -12px rgba(0,0,0,0.65)',
-        glow: '0 0 0 1px rgba(124,140,255,0.45), 0 8px 30px -8px rgba(124,140,255,0.55)',
-        key: '0 1px 0 0 rgba(255,255,255,0.08) inset, 0 1px 0 0 rgba(0,0,0,0.4)',
-      },
-      backdropBlur: {
-        xs: '2px',
-      },
-      keyframes: {
-        shimmer: {
-          '0%': { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition: '200% 0' },
+        ui: {
+          bg: '#141414',
+          panel: '#1A1A1A',
+          raised: '#1E1E1E',
+          field: '#171717',
+          hover: '#262626',
+          line: '#2D2D2D',
+          line2: '#3A3A3A',
+          text: '#E1E1E1',
+          dim: '#BDBDBD',
+          muted: '#8E8E93',
+          faint: '#5F5F63',
+          accent: '#2680EB',
+          'accent-hover': '#378EF0',
+          danger: '#E34850',
         },
       },
-      animation: {
-        shimmer: 'shimmer 2.4s linear infinite',
+      borderRadius: {
+        sm: '2px',
+        DEFAULT: '3px',
+        md: '4px',
       },
     },
   },

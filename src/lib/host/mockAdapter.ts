@@ -50,6 +50,9 @@ export function createMockAdapter(options: { latency?: number; palette?: boolean
     openPalette: () => {
       window.dispatchEvent(new CustomEvent('pqa:open-palette'));
     },
+    openPanel: () => {
+      window.location.href = window.location.pathname;
+    },
     close: () => {
       window.dispatchEvent(new CustomEvent('pqa:close-palette'));
     },

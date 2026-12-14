@@ -7,7 +7,7 @@ import { getMockProject, resetMockProject } from '../../lib/host/mockAdapter';
 import { sceneUrl } from '../../mock/mediaScenes';
 import { TPS, type Sequence, type TrackItem } from '../../mock/premiereDom';
 import { cn } from '../ui/cn';
-import { spring } from '../ui/motion';
+import { ease } from '../ui/motion';
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' ? v : d);
 
@@ -128,16 +128,16 @@ export function MockPremiere() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4">
       <div className="flex items-center gap-2">
-        <Clapperboard className="h-4 w-4 text-amber" />
-        <h2 className="text-[13px] font-semibold text-white">Mock Premiere Pro</h2>
-        <span className="truncate text-[11px] text-ink-400">runs the real <code className="text-ink-200">jsx/host.jsx</code> against a simulated ExtendScript + QE DOM</span>
+        <Clapperboard className="h-3.5 w-3.5 text-ui-muted" strokeWidth={1.75} />
+        <h2 className="text-[12px] font-semibold text-ui-text">Mock Premiere Pro</h2>
+        <span className="truncate text-[11px] text-ui-muted">runs the real <code className="text-ui-dim">jsx/host.jsx</code> against a simulated ExtendScript + QE DOM</span>
         <button
           type="button"
           onClick={() => {
             setDemo(resetMockProject());
             void refresh();
           }}
-          className="ml-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-ink-300 ring-1 ring-white/[0.08] hover:bg-white/[0.06] hover:text-white"
+          className="ml-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-ui-muted border border-ui-line hover:bg-ui-hover hover:text-ui-text"
         >
           <RotateCcw className="h-3 w-3" /> Reset scene
         </button>
@@ -145,18 +145,18 @@ export function MockPremiere() {
 
       <div className="flex min-h-0 gap-3">
         {/* program monitor */}
-        <div className="glass flex min-w-0 flex-[3] flex-col rounded-[14px] p-2">
-          <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] text-ink-300">
+        <div className="border border-ui-line bg-ui-panel flex min-w-0 flex-[3] flex-col rounded-md p-2">
+          <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] text-ui-muted">
             <MonitorPlay className="h-3.5 w-3.5" /> Program: {seq.name}
-            <span className="ml-auto font-mono text-amber">{tc(seq.playheadTicks, seq.fps)}</span>
+            <span className="ml-auto font-mono text-ui-accent">{tc(seq.playheadTicks, seq.fps)}</span>
           </div>
-          <div className="relative aspect-video w-full overflow-hidden rounded-[8px] ring-1 ring-white/10">
+          <div className="relative aspect-video w-full overflow-hidden rounded-sm border border-ui-line">
             <ProgramMonitor seq={seq} />
           </div>
         </div>
         {/* project panel */}
-        <div className="glass flex min-w-[180px] flex-[1.3] flex-col rounded-[14px] p-2">
-          <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] text-ink-300">
+        <div className="border border-ui-line bg-ui-panel flex min-w-[180px] flex-[1.3] flex-col rounded-md p-2">
+          <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] text-ui-muted">
             <FolderOpen className="h-3.5 w-3.5" /> Project
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
@@ -173,10 +173,10 @@ export function MockPremiere() {
                   }}
                   className={cn(
                     'flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px]',
-                    pi.type === 2 ? 'cursor-default font-semibold text-ink-400' : selected ? 'bg-accent/20 text-white ring-1 ring-accent/40' : 'text-ink-200 hover:bg-white/[0.05]',
+                    pi.type === 2 ? 'cursor-default font-semibold text-ui-muted' : selected ? 'bg-ui-accent text-white' : 'text-ui-dim hover:bg-ui-hover',
                   )}
                 >
-                  <span className={cn('h-2 w-2 shrink-0 rounded-sm', pi.type === 2 ? 'bg-ink-500' : pi.adjustment ? 'bg-amber' : pi.media?.hasVideo ? 'bg-accent' : 'bg-mint')} />
+                  <span className={cn('h-2 w-2 shrink-0 rounded-sm', pi.type === 2 ? 'bg-ui-faint' : pi.adjustment ? 'border border-dashed border-ui-muted' : pi.media?.hasVideo ? 'bg-ui-dim' : 'bg-ui-muted')} />
                   <span className="truncate">{pi.name}</span>
                 </button>
               );
@@ -186,12 +186,12 @@ export function MockPremiere() {
       </div>
 
       {/* timeline */}
-      <div className="glass flex min-h-0 flex-1 flex-col rounded-[14px] p-2">
+      <div className="border border-ui-line bg-ui-panel flex min-h-0 flex-1 flex-col rounded-md p-2">
         <div className="flex">
           <div className="w-12 shrink-0" />
-          <div ref={rulerRef} className="relative h-5 flex-1 cursor-ew-resize rounded bg-white/[0.03]" onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); scrub(e); }} onPointerMove={(e) => e.buttons === 1 && scrub(e)}>
+          <div ref={rulerRef} className="relative h-5 flex-1 cursor-ew-resize rounded bg-ui-field" onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); scrub(e); }} onPointerMove={(e) => e.buttons === 1 && scrub(e)}>
             {Array.from({ length: Math.ceil(span / TPS) }, (_, s) => (
-              <span key={s} className="absolute top-0 h-full border-l border-white/10 pl-0.5 font-mono text-[9px] text-ink-500" style={{ left: pct(s * TPS) }}>
+              <span key={s} className="absolute top-0 h-full border-l border-ui-line pl-0.5 font-mono text-[9px] text-ui-faint" style={{ left: pct(s * TPS) }}>
                 {s}s
               </span>
             ))}
@@ -204,11 +204,11 @@ export function MockPremiere() {
                 type="button"
                 title="Toggle track targeting"
                 onClick={(e) => { e.stopPropagation(); t.setTargeted(!t.targeted); }}
-                className={cn('mr-1 w-11 shrink-0 rounded-md py-0.5 text-center font-mono text-[10px] ring-1', t.targeted ? 'bg-accent/25 text-white ring-accent/40' : 'text-ink-400 ring-white/[0.06]')}
+                className={cn('mr-1 w-11 shrink-0 rounded-md py-0.5 text-center font-mono text-[10px] ring-1', t.targeted ? 'bg-ui-accent text-white ring-ui-accent' : 'text-ui-muted ring-ui-line')}
               >
                 {label}
               </button>
-              <div className="relative h-7 flex-1 rounded-md bg-white/[0.025]">
+              <div className="relative h-7 flex-1 rounded-md bg-ui-field">
                 {t.items.map((it) => {
                   const fx = it.componentList.length - (t.type === 'video' ? 2 : 3);
                   const blend = t.type === 'video' ? num(it.component('AE.ADBE Opacity')?.param('Blend Mode')) : 0;
@@ -216,13 +216,13 @@ export function MockPremiere() {
                     <motion.button
                       key={it.nodeId}
                       layout
-                      transition={spring.smooth}
+                      transition={ease.base}
                       type="button"
                       onClick={(e) => { e.stopPropagation(); select(it, e.shiftKey || e.metaKey || e.ctrlKey); }}
                       className={cn(
                         'absolute inset-y-0 flex items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-left text-[10px] ring-1',
-                        it.projectItem.adjustment ? 'bg-amber/70 text-ink-950 ring-amber' : t.type === 'video' ? 'bg-[#4d5bd6]/80 text-white ring-[#8b99ff]/40' : 'bg-[#2f8f68]/70 text-white ring-mint/30',
-                        it.isSelected() && 'ring-2 ring-white',
+                        it.projectItem.adjustment ? 'bg-[#262626] text-ui-muted ring-ui-line2' : t.type === 'video' ? 'bg-[#3A3A3A] text-ui-text ring-[#4A4A4A]' : 'bg-[#2C2C2C] text-ui-dim ring-[#3A3A3A]',
+                        it.isSelected() && 'ring-2 ring-ui-accent',
                       )}
                       style={{ left: pct(it.startTicks), width: pct(it.endTicks - it.startTicks) }}
                     >
@@ -233,16 +233,16 @@ export function MockPremiere() {
                   );
                 })}
                 {t.transitionList.map((tr, i) => (
-                  <span key={i} title={`${tr.name}`} className="absolute inset-y-1 rounded-sm bg-[linear-gradient(90deg,transparent,rgba(251,191,90,0.85),transparent)]" style={{ left: `calc(${pct(tr.atTicks - tr.durationTicks / 2)})`, width: pct(tr.durationTicks) }} />
+                  <span key={i} title={`${tr.name}`} className="absolute inset-y-1 rounded-sm bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.35),transparent)]" style={{ left: `calc(${pct(tr.atTicks - tr.durationTicks / 2)})`, width: pct(tr.durationTicks) }} />
                 ))}
               </div>
             </div>
           ))}
           <div className="pointer-events-none absolute inset-y-0 left-12 right-0">
-            <motion.div className="absolute inset-y-0 w-px bg-amber shadow-[0_0_8px_#fbbf5a]" animate={{ left: pct(seq.playheadTicks) }} transition={spring.snappy} />
+            <motion.div className="absolute inset-y-0 w-px bg-ui-accent" animate={{ left: pct(seq.playheadTicks) }} transition={ease.fast} />
           </div>
         </div>
-        <div className="mt-1.5 flex min-h-[18px] items-center gap-3 overflow-hidden border-t hairline pt-1.5 font-mono text-[10px] text-ink-400">
+        <div className="mt-1.5 flex min-h-[18px] items-center gap-3 overflow-hidden border-t hairline pt-1.5 font-mono text-[10px] text-ui-muted">
           {recent.length === 0 ? <span>Click clips to select (Shift = add) · click the ruler to move the playhead · click a Project item to select it</span> : recent.map((l, i) => <span key={i} className="truncate">{l}</span>)}
         </div>
       </div>

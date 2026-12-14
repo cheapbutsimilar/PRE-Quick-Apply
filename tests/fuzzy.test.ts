@@ -35,6 +35,10 @@ describe('acronym / first-letter search', () => {
     expect(top('gausian')[0]).toBe('Gaussian Blur'); // typo: missing "s" still a subsequence
   });
 
+  it('a name match beats a keyword match ("blur" → Gaussian Blur, not Mosaic via "blur face")', () => {
+    expect(top('blur')[0]).toBe('Gaussian Blur');
+  });
+
   it('keywords and aliases', () => {
     expect(top('green screen')[0]).toBe('Ultra Key');
     expect(top('stabilize')[0]).toBe('Warp Stabilizer');
