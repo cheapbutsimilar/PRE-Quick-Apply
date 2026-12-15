@@ -37,6 +37,7 @@ export function Segmented<T extends string>({
             key={o.value}
             type="button"
             role="radio"
+            disabled={disabled}
             aria-checked={active}
             title={o.title}
             onClick={() => onChange(o.value)}

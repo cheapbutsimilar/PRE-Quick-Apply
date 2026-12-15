@@ -98,6 +98,12 @@ describe('in-panel installer (CEP / Node)', () => {
     expect(runs).toHaveLength(0);
   });
 
+  it('never runs a release without a checksum manifest', async () => {
+    const { req, runs } = fakeWindows();
+    await expect(installWithNode(req, { ...release(), manifest: undefined }, extensionDir(), () => undefined)).rejects.toMatchObject({ code: 'CHECKSUM' });
+    expect(runs).toHaveLength(0);
+  });
+
   it('reports a failing installer exit code', async () => {
     const { req } = fakeWindows({ exitCode: 2 });
     await expect(installWithNode(req, release(), extensionDir(), () => undefined)).rejects.toThrow(/exit 2/);

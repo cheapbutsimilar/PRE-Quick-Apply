@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { useLibrary } from '../../app/actions';
 import { useHost } from '../../app/HostProvider';
 import { useStore } from '../../lib/store/createStore';
-import { clearSlot, presetsStore, setSlot, type PresetSlot } from '../../lib/store/stores';
+import { clearSlot, presetsStore, settingsStore, setSlot, type PresetSlot } from '../../lib/store/stores';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { Kbd } from '../ui/Kbd';
 
 function SlotRow({ slot, index }: { slot: PresetSlot; index: number }) {
+  const { shortcuts } = useStore(settingsStore);
   const { capture, applySlot } = useLibrary();
   const { busy } = useHost();
   const [editing, setEditing] = useState(false);
@@ -16,7 +17,7 @@ function SlotRow({ slot, index }: { slot: PresetSlot; index: number }) {
 
   return (
     <div className="group flex items-center gap-2 border-t border-ui-line px-2.5 py-1.5 first:border-t-0">
-      <Kbd keys={`Alt+${index + 1}`} className="w-9 justify-center" />
+      <Kbd keys={shortcuts[`preset.${index}`]} className="min-w-[36px] justify-center" />
       <div className="min-w-0 flex-1">
         {editing ? (
           <input

@@ -186,6 +186,15 @@ describe('1-click install', () => {
     expect(updateRunStore.get()).toMatchObject({ phase: 'installed', version: '9.0.0' });
   });
 
+  it('preserves the reload prompt if a delayed check fires after installation', async () => {
+    const fetchLatest = vi.fn(async () => release('10.0.0'));
+    const source = fakeSource({ fetchLatest });
+    await installUpdate(source, release('9.0.0'));
+    await checkForUpdates(source);
+    expect(fetchLatest).not.toHaveBeenCalled();
+    expect(updateRunStore.get()).toMatchObject({ phase: 'installed', version: '9.0.0' });
+  });
+
   it('a browser hand-off returns to idle', async () => {
     await expect(installUpdate(fakeSource({ install: async () => 'opened' }), release('9.0.0'))).resolves.toBe('opened');
     expect(updateRunStore.get().phase).toBe('idle');

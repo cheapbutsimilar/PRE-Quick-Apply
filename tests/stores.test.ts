@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createStore } from '../src/lib/store/createStore';
-import { frecencyBoosts, recordUse, recentsStore } from '../src/lib/store/stores';
+import { frecencyBoosts, recordUse, recentsStore, settingsStore } from '../src/lib/store/stores';
 
 describe('stores', () => {
   it('persists to localStorage and sanitizes bad data', () => {
@@ -38,4 +38,16 @@ describe('stores', () => {
     expect(b.get('often')!).toBeGreaterThan(b.get('old')!);
     expect(Math.max(...b.values())).toBeLessThanOrEqual(60);
   });
+});
+
+it('rehydrates shortcuts from storage, migrates earlier settings and sanitizes invalid or duplicate bindings', () => {
+  const reload = (shortcuts?: unknown) => {
+    localStorage.setItem('pqa:settings', JSON.stringify({ reduceMotion: true, shortcuts }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pqa:settings' }));
+    return settingsStore.get();
+  };
+  expect(reload()).toMatchObject({ reduceMotion: true, shortcuts: { 'palette.open': 'Shift+C' } });
+  expect(reload({ 'palette.open': 'Ctrl+Shift+J', 'preset.0': 'F9', 'diff.toggleBlend': 'Alt+R', 'preset.1': 2 }).shortcuts)
+    .toMatchObject({ 'palette.open': 'Ctrl+Shift+J', 'preset.0': 'F9', 'diff.toggleBlend': 'Alt+B', 'diff.restore': 'Alt+R', 'preset.1': 'Alt+2' });
+  settingsStore.reset();
 });

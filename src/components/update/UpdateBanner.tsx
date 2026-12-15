@@ -80,7 +80,7 @@ export function UpdateBanner({ updater }: { updater: ReturnType<typeof useUpdate
                 <button type="button" onClick={() => updater.openNotes(release)} className="shrink-0 text-ui-muted underline-offset-2 hover:text-ui-text hover:underline">
                   Notes
                 </button>
-                <Button size="sm" variant="primary" onClick={() => void updater.install(release)}>
+                <Button size="sm" variant="primary" disabled={run.phase === 'checking'} onClick={() => void updater.install(release)}>
                   {source.mode === 'external' ? 'Download' : 'Update'}
                 </Button>
               </>

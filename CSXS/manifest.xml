@@ -2,9 +2,7 @@
 <!--
   PRE Quick Apply — CEP manifest
   CSXS 11 runtime = Premiere Pro 2022 (22.x) and newer (2023 / 2024 / 2025 / 2026 ship CEP 11–12).
-  Two extensions share one bundle:
-    • main    – dockable panel (search, VFX difference checker, preset slots, settings)
-    • palette – modeless floating Quick-Apply palette (Raycast-style), closes itself after applying
+  One dockable panel includes Quick Apply, VFX, presets and settings.
   The enable-nodejs CEF flag gives the panel Node (via window.cep_node) for the 1-click updater (download + run installer).
 -->
 <ExtensionManifest Version="11.0"
@@ -14,7 +12,6 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
     <Extension Id="com.prequickapply.panel.main" Version="__VERSION__"/>
-    <Extension Id="com.prequickapply.panel.palette" Version="__VERSION__"/>
   </ExtensionList>
 
   <ExecutionEnvironment>
@@ -60,37 +57,6 @@
               <Height>2400</Height>
               <Width>1600</Width>
             </MaxSize>
-          </Geometry>
-        </UI>
-      </DispatchInfo>
-    </Extension>
-
-    <Extension Id="com.prequickapply.panel.palette">
-      <DispatchInfo>
-        <Resources>
-          <MainPath>./index.html</MainPath>
-          <ScriptPath>./jsx/host.jsx</ScriptPath>
-          <CEFCommandLine>
-            <Parameter>--allow-file-access-from-files</Parameter>
-            <Parameter>--allow-file-access</Parameter>
-            <Parameter>--enable-nodejs</Parameter>
-          </CEFCommandLine>
-        </Resources>
-        <Lifecycle>
-          <AutoVisible>true</AutoVisible>
-        </Lifecycle>
-        <UI>
-          <Type>Modeless</Type>
-          <Menu>PRE Quick Apply – Palette</Menu>
-          <Geometry>
-            <Size>
-              <Height>460</Height>
-              <Width>620</Width>
-            </Size>
-            <MinSize>
-              <Height>260</Height>
-              <Width>420</Width>
-            </MinSize>
           </Geometry>
         </UI>
       </DispatchInfo>

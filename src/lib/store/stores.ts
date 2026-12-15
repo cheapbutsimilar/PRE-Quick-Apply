@@ -1,5 +1,6 @@
 import type { InstalledLists } from '../catalog';
 import type { ContrastLevel, PresetEffect } from '../host/types';
+import { defaultShortcuts, PRESET_SLOTS, readShortcuts, type Shortcuts } from '../shortcuts';
 import { createStore } from './createStore';
 
 /* ------------------------------ favorites ------------------------------ */
@@ -47,7 +48,7 @@ export function frecencyBoosts(entries: readonly RecentEntry[], now = Date.now()
 
 /* ------------------------------ presets ------------------------------ */
 
-export const PRESET_SLOTS = 9;
+export { PRESET_SLOTS };
 
 export interface PresetSlot {
   name: string;
@@ -75,6 +76,7 @@ export function clearSlot(index: number): void {
 /* ------------------------------ settings ------------------------------ */
 
 export interface Settings {
+  shortcuts: Shortcuts;
   /** Opacity ▸ Blend Mode popup value for "Difference" (ExtendScript enum index). */
   blendDifference: number;
   blendNormal: number;
@@ -92,6 +94,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  shortcuts: defaultShortcuts,
   blendDifference: 23,
   blendNormal: 0,
   contrastLevel: 'medium',
@@ -108,6 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
 export const settingsStore = createStore<Settings>(DEFAULT_SETTINGS, 'settings', (r) => ({
   ...DEFAULT_SETTINGS,
   ...(r && typeof r === 'object' ? (r as Partial<Settings>) : {}),
+  shortcuts: readShortcuts((r as Partial<Settings> | null)?.shortcuts),
 }));
 
 export function updateSettings(patch: Partial<Settings>): void {

@@ -4,6 +4,8 @@
  * talk to it directly and keep the API names familiar.
  */
 
+export interface KeyInterest { keyCode: number; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean; metaKey?: boolean }
+
 export interface AdobeCEPNative {
   evalScript(script: string, callback?: (result: string) => void): void;
   getHostEnvironment(): string;
@@ -72,8 +74,8 @@ export class CSInterface {
     this.native.closeExtension();
   }
 
-  /** Make sure keyboard shortcuts reach the panel instead of Premiere. */
-  registerKeyEventsInterest(keys: { keyCode: number; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean; metaKey?: boolean }[]): void {
+  /** CEP delivers these only while this panel has keyboard focus. */
+  registerKeyEventsInterest(keys: KeyInterest[]): void {
     this.native.registerKeyEventsInterest(JSON.stringify(keys));
   }
 }

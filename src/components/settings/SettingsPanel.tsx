@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, installedStore, settingsStore, updateSettings } from 
 import { ShortcutHelp } from '../palette/ShortcutHelp';
 import { Button } from '../ui/Button';
 import { Segmented } from '../ui/Segmented';
+import { ShortcutSettings } from './ShortcutSettings';
 import { Switch } from '../ui/Switch';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -74,7 +75,7 @@ function UpdatesGroup() {
   return (
     <Group title="Updates">
       <Field label={`Version ${u.current}`} hint={status}>
-        <Button size="sm" loading={checking} onClick={() => void u.check(true)} icon={<RefreshCw className="h-3 w-3" strokeWidth={1.75} />}>
+        <Button size="sm" loading={checking} disabled={installing || run.phase === 'installed'} onClick={() => void u.check(true)} icon={<RefreshCw className="h-3 w-3" strokeWidth={1.75} />}>
           Check now
         </Button>
       </Field>
@@ -83,7 +84,7 @@ function UpdatesGroup() {
           label={`Update to v${available.version}`}
           hint={u.source.mode === 'inline' ? 'Downloads and installs silently, then reload the panel' : u.source.mode === 'simulated' ? 'Browser mock mode — simulated, nothing is installed' : 'Opens the download page'}
         >
-          <Button size="sm" variant="primary" loading={installing} disabled={run.phase === 'installed'} onClick={() => void u.install(available)} icon={<ArrowUpCircle className="h-3 w-3" strokeWidth={1.75} />}>
+          <Button size="sm" variant="primary" loading={installing} disabled={checking || run.phase === 'installed'} onClick={() => void u.install(available)} icon={<ArrowUpCircle className="h-3 w-3" strokeWidth={1.75} />}>
             {run.phase === 'installed' ? 'Installed' : u.source.mode === 'external' ? 'Download' : 'Update'}
           </Button>
         </Field>
@@ -122,13 +123,14 @@ export function SettingsPanel() {
         <Field label="Transition duration" hint="Frames">
           <NumberInput label="Transition duration in frames" value={s.transitionFrames} min={1} max={600} onChange={(v) => updateSettings({ transitionFrames: v })} />
         </Field>
-        <Field label="Close palette window after apply" hint="Floating palette behaves like AE Quick Apply / FX Console">
+        <Field label="Close palette after apply" hint="Return to the previous tab after applying an effect or preset">
           <Switch label="Close palette after apply" checked={s.closePaletteOnApply} onChange={(v) => updateSettings({ closePaletteOnApply: v })} />
         </Field>
       </Group>
 
-      <Group title="Keyboard shortcut">
+      <Group title="Shortcut Settings">
         <ShortcutHelp className="py-2.5" />
+        <ShortcutSettings />
       </Group>
 
       <Group title="Library">

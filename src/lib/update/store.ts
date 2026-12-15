@@ -1,7 +1,7 @@
 import { createStore } from '../store/createStore';
 import type { ReleaseInfo } from './release';
 
-/** Persisted update-check state (shared by the panel and the palette window). */
+/** Persisted update-check state. */
 export interface UpdateState {
   /** Last check attempt (success or failure) — drives the 12 h rate limit. */
   lastCheckedAt: number | null;

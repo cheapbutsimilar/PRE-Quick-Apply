@@ -1,8 +1,6 @@
+import { cepKeys } from './cepKeys';
 import { CSInterface, SystemPath } from './csinterface';
 import { HostError, type HostAdapter, type HostCommand } from './types';
-
-export const PALETTE_EXTENSION_ID = 'com.prequickapply.panel.palette';
-export const MAIN_EXTENSION_ID = 'com.prequickapply.panel.main';
 
 /** Turn any string into a safe ExtendScript (ES3) string literal. */
 export function jsxString(s: string): string {
@@ -16,24 +14,10 @@ interface Envelope<T> {
   code?: string;
 }
 
-const MAC_KEYS = [126, 125, 36, 76, 53, 48, 116, 121]; // up, down, return, enter, esc, tab, pgup, pgdn
-const WIN_KEYS = [38, 40, 13, 27, 9, 33, 34];
-
 export function createCepAdapter(): HostAdapter {
   const cs = new CSInterface();
-  const extensionId = cs.getExtensionID();
   const env = cs.getHostEnvironment();
-  const isPalette = extensionId === PALETTE_EXTENSION_ID;
   let loaded = false;
-
-  try {
-    const mac = navigator.platform.toLowerCase().includes('mac');
-    const codes = mac ? MAC_KEYS : WIN_KEYS;
-    const keys = codes.flatMap((keyCode) => [{ keyCode }, { keyCode, shiftKey: true }, { keyCode, altKey: true }]);
-    cs.registerKeyEventsInterest(keys);
-  } catch {
-    /* optional */
-  }
 
   async function ensureHostLoaded(): Promise<void> {
     if (loaded) return;
@@ -49,7 +33,14 @@ export function createCepAdapter(): HostAdapter {
   return {
     kind: 'cep',
     label: env ? `Premiere ${env.appVersion}` : 'Premiere',
-    isPalette,
+    isPalette: false,
+    registerShortcuts(bindings, capturing) {
+      try {
+        cs.registerKeyEventsInterest(cepKeys(bindings, capturing));
+      } catch {
+        // Older CEP runtimes still deliver ordinary DOM key events.
+      }
+    },
     async call<T>(command: HostCommand, payload: unknown = {}): Promise<T> {
       await ensureHostLoaded();
       const script = `PQA.dispatch(${jsxString(command)}, ${jsxString(JSON.stringify(payload ?? {}))})`;
@@ -67,8 +58,5 @@ export function createCepAdapter(): HostAdapter {
       if (!env.ok) throw new HostError(env.code ?? 'HOST_ERROR', env.error ?? 'Unknown host error');
       return env.data as T;
     },
-    openPalette: () => cs.requestOpenExtension(PALETTE_EXTENSION_ID),
-    openPanel: () => cs.requestOpenExtension(MAIN_EXTENSION_ID),
-    close: () => cs.closeExtension(),
   };
 }

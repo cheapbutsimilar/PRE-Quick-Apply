@@ -15,7 +15,7 @@
  */
 
 var PQA = (function () {
-    var VERSION = "1.0.0";
+    var VERSION = "1.0.1";
     var TPS = 254016000000; // Premiere ticks per second
     var G = (typeof $ !== "undefined" && $ && $.global) ? $.global : {};
     if (!G.PQA_DIFF) { G.PQA_DIFF = {}; }
@@ -322,7 +322,7 @@ var PQA = (function () {
             if (!q || q.type === "Empty") { continue; }
             var s = qeTicks(q.start);
             if (s !== null && Math.abs(s - entry.start) < tol) { return q; }
-            if (byName === null && q.name === entry.item.name) { byName = q; }
+            if (s === null && q.name === entry.item.name) { byName = byName === null ? q : false; }
         }
         return byName;
     }
@@ -334,14 +334,16 @@ var PQA = (function () {
         "audio-transition": "getAudioTransitionByName"
     };
 
-    /** Resolve a QE effect/transition object: display name first, then matchName. */
+    /** Resolve a QE effect/transition object: prefer the locale-independent identifier. */
     function findQE(kind, name, matchName) {
         var getter = QE_GETTER[kind];
         if (!getter) { throw PQAError("BAD_KIND", "Unknown item kind: " + kind); }
         var r = null;
-        try { r = qe.project[getter](name); } catch (e1) { r = null; }
-        if (!r && matchName) {
-            try { r = qe.project[getter](matchName, true); } catch (e2) { r = null; }
+        if (matchName) {
+            try { r = qe.project[getter](matchName, true); } catch (e1) { r = null; }
+        }
+        if (!r && name) {
+            try { r = qe.project[getter](name); } catch (e2) { r = null; }
         }
         return r || null;
     }
@@ -387,7 +389,7 @@ var PQA = (function () {
         var found = null;
         for (var i = 0; i < comps.numItems; i++) {
             var c = comps[i];
-            if (c.matchName === matchName || (displayName && c.displayName === displayName)) {
+            if (matchName && c.matchName ? c.matchName === matchName : displayName && c.displayName === displayName) {
                 found = c;
                 if (!lastMatch) { return c; }
             }
@@ -405,16 +407,14 @@ var PQA = (function () {
     }
 
     function setParamValue(prop, value) {
-        try {
-            if (typeof prop.isTimeVarying === "function" && prop.isTimeVarying()) { prop.setTimeVarying(false); }
-        } catch (e) { /* ignore */ }
-        prop.setValue(value, true);
+        if (typeof prop.isTimeVarying === "function" && prop.isTimeVarying()) {
+            throw PQAError("KEYFRAMES", "Cannot change an animated parameter without removing its keyframes.");
+        }
+        if (prop.setValue(value, true) === false) { throw PQAError("WRITE_FAILED", "Premiere rejected the parameter change."); }
     }
 
     function opacityComponent(item) {
-        var c = findComponent(item, MATCH_OPACITY, "Opacity");
-        if (c) { return c; }
-        return item.components.numItems > 0 ? item.components[0] : null;
+        return findComponent(item, MATCH_OPACITY, "Opacity");
     }
 
     function blendParam(item) {
@@ -427,7 +427,10 @@ var PQA = (function () {
 
     function getBlend(item) { return blendParam(item).getValue(); }
 
-    function setBlend(item, value) { setParamValue(blendParam(item), value); }
+    function setBlend(item, value) {
+        var param = blendParam(item);
+        if (param.getValue() !== value) { setParamValue(param, value); }
+    }
 
     function isNumberArray(v) {
         if (!(v instanceof Array) || v.length === 0) { return false; }
@@ -505,36 +508,37 @@ var PQA = (function () {
         return null;
     }
 
-    function setInOut(pi, inTicks, outTicks) {
-        try {
-            pi.setInPoint(inTicks / TPS, 4);
-            pi.setOutPoint(outTicks / TPS, 4);
-            return true;
-        } catch (e) { return false; }
-    }
-
-    function clearInOut(pi) {
-        try { if (typeof pi.clearInPoint === "function") { pi.clearInPoint(4); } } catch (e1) { /* ignore */ }
-        try { if (typeof pi.clearOutPoint === "function") { pi.clearOutPoint(4); } } catch (e2) { /* ignore */ }
-    }
-
     function setEnd(item, endTicks) {
         try { item.end = makeTime(endTicks); return; } catch (e) { /* try seconds */ }
         try { item.end = endTicks / TPS; } catch (e2) { /* leave as is */ }
     }
 
     /** Overwrite a project item onto a video track at `startTicks`, trimmed to end at `endTicks`. */
-    function placeClip(seq, trackIdx, pi, startTicks, endTicks, inTicks, outTicks) {
-        var usedInOut = false;
-        if (inTicks !== null && inTicks !== undefined) { usedInOut = setInOut(pi, inTicks, outTicks); }
-        seq.videoTracks[trackIdx].overwriteClip(pi, startTicks / TPS);
-        if (usedInOut) { clearInOut(pi); }
+    function placeClip(seq, trackIdx, pi, startTicks, endTicks) {
+        // overwriteClip inserts the entire source *before* the end trim.
+        var end = Infinity;
+        if (typeof pi.getOutPoint === "function" && typeof pi.getInPoint === "function") {
+            var duration = ticksOf(pi.getOutPoint(1)) - ticksOf(pi.getInPoint(1));
+            if (duration > 0) { end = startTicks + duration; }
+        }
+        requireRoom(seq, trackIdx, startTicks, end, null);
+        if (seq.videoTracks[trackIdx].overwriteClip(pi, startTicks / TPS) === false) { return null; }
         var placed = clipStartingAt(app.project.activeSequence, "video", trackIdx, startTicks);
         if (placed && endTicks && placed.end > endTicks + 1) {
             setEnd(placed.item, endTicks);
             placed = clipStartingAt(app.project.activeSequence, "video", trackIdx, startTicks);
         }
         return placed;
+    }
+
+    function requireRoom(seq, track, start, end, exclude) {
+        var clips = seq.videoTracks[track].clips;
+        for (var i = 0; i < clips.numItems; i++) {
+            if (exclude && sameItem(clips[i], exclude)) { continue; }
+            if (overlap(start, end, ticksOf(clips[i].start), ticksOf(clips[i].end)) > 0) {
+                throw PQAError("TRACK_BUSY", "Clear space on V" + (track + 1) + " before aligning the VFX clip.");
+            }
+        }
     }
 
     function firstFreeTrack(seq, fromTrack, start, end) {
@@ -617,8 +621,8 @@ var PQA = (function () {
     function applyOne(seq, qs, kind, fx, entry, p) {
         var qi = qeItemFor(qs, entry);
         if (!qi) { return false; }
-        if (kind === "video-effect") { qi.addVideoEffect(fx); }
-        else if (kind === "audio-effect") { qi.addAudioEffect(fx); }
+        if (kind === "video-effect") { return qi.addVideoEffect(fx) !== false; }
+        else if (kind === "audio-effect") { return qi.addAudioEffect(fx) !== false; }
         else {
             var where = p.placement || "end";
             if (where === "start" || where === "both") { addTransition(qi, fx, p, seq, true); }
@@ -731,9 +735,14 @@ var PQA = (function () {
         return st;
     }
 
+    function matchesClip(entry, saved) {
+        if (!entry) { return false; }
+        return saved.nodeId ? entry.item.nodeId === saved.nodeId : entry.item.name === saved.name;
+    }
+
     function vfxEntryOf(seq, st) {
         var e = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
-        if (e && isInspection(e.item)) { e = null; }
+        if (!matchesClip(e, st.vfx) || isInspection(e.item)) { e = null; }
         if (!e) { throw PQAError("VFX_MISSING", "The VFX clip is no longer at V" + (st.vfx.track + 1) + " - run the check again."); }
         return e;
     }
@@ -741,6 +750,10 @@ var PQA = (function () {
     function diffSummary(seq) {
         var st = loadState(seq);
         if (!st) { return null; }
+        var live = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
+        if (matchesClip(live, st.vfx) && st.differenceValue !== undefined) {
+            st.blend = getBlend(live.item) === st.differenceValue ? "difference" : "normal";
+        }
         return {
             original: st.original,
             vfx: st.vfx,
@@ -802,7 +815,7 @@ var PQA = (function () {
         if (!st) { return null; }
         var o = clipStartingAt(seq, "video", st.original.track, st.original.start);
         var v = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
-        if (!o || !v || isInspection(o.item) || isInspection(v.item)) { return null; }
+        if (!matchesClip(o, st.original) || !matchesClip(v, st.vfx) || isInspection(o.item) || isInspection(v.item)) { return null; }
         return { original: o, vfx: v, media: null };
     }
 
@@ -820,17 +833,16 @@ var PQA = (function () {
         var restored = [];
         var removed = false;
         var e = clipStartingAt(seq, "video", st.vfx.track, st.vfx.start);
-        if (e && !isInspection(e.item)) {
+        if (matchesClip(e, st.vfx) && !isInspection(e.item)) {
             var back = st.prevBlend;
             if (back === undefined || back === null || back === blendValue) { back = normal; }
             setBlend(e.item, back);
-            var crop = findComponent(e.item, MATCH_CROP, "Crop");
-            if (crop) { setCrop(crop, 0, 0); }
+            restoreCrop(e.item, st);
             restored.push(e.item.name);
         }
         if (st.contrast) {
             var c = clipStartingAt(seq, "video", st.contrast.track, st.original.start);
-            if (c && isInspection(c.item)) { c.item.remove(false, true); removed = true; }
+            if (matchesClip(c, st.contrast) && isInspection(c.item)) { c.item.remove(false, true); removed = true; }
         }
         clearState(seq);
         return { restored: restored, removedInspection: removed };
@@ -851,49 +863,51 @@ var PQA = (function () {
         if (tracked && selectionIsTrackedPair(seq, tracked)) {
             setBlend(tracked.vfx.item, blendValue);
             prevState.blend = "difference";
+            prevState.differenceValue = blendValue;
             prevState.alignedFrom = null;
             saveState(seq, prevState);
             return diffSummary(seq);
         }
-        if (prevState) { restoreSession(seq, prevState, normalValue, blendValue); }
         var pair = resolvePair(seq);
+        if (prevState) { restoreSession(seq, prevState, normalValue, blendValue); }
         var orig = pair.original;
         var target = orig.track + 1;
         var alignedFrom = null;
         var vfx = null;
 
-        if (pair.vfx && pair.vfx.track === target && Math.abs(pair.vfx.start - orig.start) <= frameTicks(seq) / 2) {
-            vfx = pair.vfx; // already aligned
-        } else {
-            var pi;
-            var inT = null;
-            var outT = null;
-            if (pair.vfx) {
-                pi = pair.vfx.item.projectItem;
-                inT = ticksOf(pair.vfx.item.inPoint);
-                outT = ticksOf(pair.vfx.item.outPoint);
-                alignedFrom = { track: pair.vfx.track, startSeconds: pair.vfx.start / TPS };
-            } else {
-                pi = pair.media;
-                alignedFrom = { track: -1, startSeconds: 0 };
+        if (pair.vfx) {
+            // Move the actual edit. Rebuilding it from projectItem would discard
+            // effects, keyframes and speed changes, and alter source marks.
+            vfx = pair.vfx;
+            if (vfx.track < target) { throw PQAError("BAD_PAIR", "Place the VFX on a track above the original."); }
+            for (var t = target; t < vfx.track; t++) { requireRoom(seq, t, orig.start, orig.end, null); }
+            target = vfx.track;
+            if (Math.abs(vfx.start - orig.start) > frameTicks(seq) / 2) {
+                requireRoom(seq, target, orig.start, orig.start + vfx.end - vfx.start, vfx.item);
+                alignedFrom = { track: target, startSeconds: vfx.start / TPS };
+                var id = vfx.item.nodeId;
+                if (typeof vfx.item.move !== "function") { throw PQAError("ALIGN_FAILED", "Align the VFX clip manually in this Premiere version."); }
+                vfx.item.move(makeTime(orig.start - vfx.start));
+                vfx = clipStartingAt(app.project.activeSequence, "video", target, orig.start);
+                if (!vfx || (id && vfx.item.nodeId !== id)) { throw PQAError("ALIGN_FAILED", "Check the VFX position and track lock."); }
+                if (vfx.end > orig.end) { setEnd(vfx.item, orig.end); vfx.end = ticksOf(vfx.item.end); }
             }
-            if (!pi) { throw PQAError("NO_MEDIA", "The VFX clip has no project item."); }
+        } else {
+            if (!pair.media) { throw PQAError("NO_MEDIA", "The VFX clip has no project item."); }
+            alignedFrom = { track: -1, startSeconds: 0 };
             ensureVideoTracks(seq, target + 1);
             seq = app.project.activeSequence;
-            if (pair.vfx) {
-                var fresh = refetch(seq, pair.vfx);
-                if (fresh) { fresh.item.remove(false, true); }
-            }
-            vfx = placeClip(seq, target, pi, orig.start, orig.end, inT, outT);
+            vfx = placeClip(seq, target, pair.media, orig.start, orig.end);
             if (!vfx) { throw PQAError("ALIGN_FAILED", "Could not place the VFX clip on V" + (target + 1) + "."); }
         }
 
         var prev = getBlend(vfx.item);
         setBlend(vfx.item, blendValue);
         var st = {
-            original: { name: String(orig.item.name), track: orig.track, start: orig.start, end: orig.end },
-            vfx: { name: String(vfx.item.name), track: vfx.track, start: vfx.start, end: vfx.end },
-            prevBlend: prev === blendValue ? 0 : prev,
+            original: { nodeId: orig.item.nodeId, name: String(orig.item.name), track: orig.track, start: orig.start, end: orig.end },
+            vfx: { nodeId: vfx.item.nodeId, name: String(vfx.item.name), track: vfx.track, start: vfx.start, end: vfx.end },
+            prevBlend: prev === blendValue ? normalValue : prev,
+            differenceValue: blendValue,
             blend: "difference",
             contrast: null,
             compare: "off",
@@ -910,8 +924,10 @@ var PQA = (function () {
         var seq = activeSeq();
         var st = requireState(seq);
         var e = vfxEntryOf(seq, st);
-        var mode = p.mode === "toggle" ? (st.blend === "difference" ? "normal" : "difference") : p.mode;
-        setBlend(e.item, mode === "difference" ? (p.blendValue !== undefined ? p.blendValue : 23) : (p.normalValue || 0));
+        var difference = p.blendValue !== undefined ? p.blendValue : 23;
+        var mode = p.mode === "toggle" ? (getBlend(e.item) === difference ? "normal" : "difference") : p.mode;
+        setBlend(e.item, mode === "difference" ? difference : (p.normalValue || 0));
+        st.differenceValue = difference;
         st.blend = mode;
         saveState(seq, st);
         return diffSummary(seq);
@@ -955,7 +971,7 @@ var PQA = (function () {
         var st = requireState(seq);
         var level = p.level || "medium";
         var existing = st.contrast ? clipStartingAt(seq, "video", st.contrast.track, st.original.start) : null;
-        if (existing && !isInspection(existing.item)) { existing = null; }
+        if (!matchesClip(existing, st.contrast) || !isInspection(existing.item)) { existing = null; }
 
         if (!p.enabled) {
             if (existing) { existing.item.remove(false, true); }
@@ -965,7 +981,7 @@ var PQA = (function () {
         }
         if (existing) {
             var how = applyInspectionLook(seq, existing, level);
-            st.contrast = { track: existing.track, level: level, look: how };
+            st.contrast = { nodeId: existing.item.nodeId, name: String(existing.item.name), track: existing.track, level: level, look: how };
             saveState(seq, st);
             return diffSummary(seq);
         }
@@ -973,25 +989,28 @@ var PQA = (function () {
         if (!adj) {
             throw PQAError("NO_ADJUSTMENT", "No Adjustment Layer in the project. Create one once (File > New > Adjustment Layer) - PRE Quick Apply reuses it.");
         }
-        var track = firstFreeTrack(seq, st.vfx.track + 1, st.original.start, st.original.end);
+        var track = firstFreeTrack(seq, st.vfx.track + 1, st.original.start, Infinity);
         ensureVideoTracks(seq, track + 1);
         seq = app.project.activeSequence;
-        var placed = placeClip(seq, track, adj, st.original.start, st.original.end, null, null);
+        var placed = placeClip(seq, track, adj, st.original.start, st.original.end);
         if (!placed) { throw PQAError("ALIGN_FAILED", "Could not place the inspection Adjustment Layer."); }
         try { placed.item.name = INSPECT_NAME; } catch (e) { /* read-only on old builds */ }
-        var look = applyInspectionLook(seq, placed, level);
-        st.contrast = { track: track, level: level, look: look };
+        var look;
+        try { look = applyInspectionLook(seq, placed, level); }
+        catch (failure) { placed.item.remove(false, true); throw failure; }
+        st.contrast = { nodeId: placed.item.nodeId, name: String(placed.item.name), track: track, level: level, look: look };
         saveState(seq, st);
         return diffSummary(seq);
     }
 
-    function setCrop(component, leftPct, rightPct) {
-        var names = [/^left/i, /^top/i, /^right/i, /^bottom/i];
-        var values = [leftPct, 0, rightPct, 0];
-        for (var i = 0; i < 4; i++) {
-            var prop = findParam(component, names[i], i);
-            if (prop) { setParamValue(prop, values[i]); }
-        }
+    // Split and wipe own only Right. Preserve the other three edges and any
+    // changes the editor made after the last write (including Premiere Undo).
+    function restoreCrop(item, st) {
+        if (!st.crop) { return; }
+        var crop = findComponent(item, MATCH_CROP, "Crop");
+        var right = crop ? findParam(crop, /^right/i, 2) : null;
+        if (right && right.getValue() === st.crop.written) { setParamValue(right, st.crop.previous); }
+        st.crop = null;
     }
 
     /** payload: { mode: "off" | "split" | "wipe", position: 0-100 } - in-sequence comparison view via Crop on the VFX clip. */
@@ -1002,7 +1021,7 @@ var PQA = (function () {
         var mode = p.mode || "off";
         var crop = findComponent(e.item, MATCH_CROP, "Crop");
         if (mode === "off") {
-            if (crop) { setCrop(crop, 0, 0); }
+            restoreCrop(e.item, st);
         } else {
             if (!crop) {
                 var qi = qeItemFor(qeSequence(), e);
@@ -1014,7 +1033,12 @@ var PQA = (function () {
                 if (!crop) { throw PQAError("NO_CROP", "Crop effect not found after applying it."); }
             }
             var pos = mode === "split" ? 50 : clamp(p.position === undefined ? 50 : p.position, 0, 100);
-            setCrop(crop, 0, 100 - pos);
+            var right = findParam(crop, /^right/i, 2);
+            if (!right) { throw PQAError("NO_CROP", "Missing Right parameter on Crop."); }
+            var current = right.getValue();
+            var previous = st.crop && current === st.crop.written ? st.crop.previous : current;
+            setParamValue(right, 100 - pos);
+            st.crop = { previous: previous, written: 100 - pos };
             st.comparePosition = pos;
         }
         st.compare = mode;
@@ -1033,6 +1057,7 @@ var PQA = (function () {
             var sel = selectedEntries(seq, "video");
             for (var i = 0; i < sel.length; i++) {
                 if (sel[i].track === 0 || isInspection(sel[i].item)) { continue; }
+                if (getBlend(sel[i].item) !== (p && p.blendValue !== undefined ? p.blendValue : 23)) { continue; }
                 setBlend(sel[i].item, normal);
                 restored.push(sel[i].item.name);
             }

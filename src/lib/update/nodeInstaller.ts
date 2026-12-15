@@ -105,8 +105,13 @@ async function withChecksums(req: NodeRequire, release: ReleaseInfo): Promise<Re
   }
 }
 
-function verify(asset: ReleaseAsset, actual: string): void {
-  if (asset.sha256 && asset.sha256 !== actual.toLowerCase()) {
+async function downloadVerified(req: NodeRequire, asset: ReleaseAsset, dest: string, onProgress: ProgressFn): Promise<void> {
+  if (!asset.sha256 || !/^[a-f0-9]{64}$/i.test(asset.sha256)) {
+    throw new UpdateError('CHECKSUM', 'Missing SHA-256. Download this release manually from GitHub.');
+  }
+  const actual = await downloadFile(req, asset, dest, onProgress);
+  if (asset.sha256.toLowerCase() !== actual.toLowerCase()) {
+    req('fs').rmSync(dest, { force: true });
     throw new UpdateError('CHECKSUM', `Checksum mismatch for ${asset.name} — download discarded.`);
   }
 }
@@ -153,7 +158,7 @@ async function installWindows(req: NodeRequire, release: ReleaseInfo, onProgress
   if (!asset) throw new UpdateError('NO_ASSET', `Release ${release.tag} has no Windows installer.`);
   const path = req('path');
   const exe = path.join(tempDir(req, release.version), asset.name);
-  verify(asset, await downloadFile(req, asset, exe, onProgress));
+  await downloadVerified(req, asset, exe, onProgress);
   onProgress('installing', null);
   // Per-user NSIS installer: no UAC prompt; /S = silent. It replaces the extension folder in place.
   await run(req, exe, ['/S']);
@@ -170,7 +175,7 @@ async function installMac(req: NodeRequire, release: ReleaseInfo, extensionPath:
   const fs = req('fs');
   const path = req('path');
   const zip = path.join(tempDir(req, release.version), asset.name);
-  verify(asset, await downloadFile(req, asset, zip, onProgress));
+  await downloadVerified(req, asset, zip, onProgress);
   onProgress('installing', null);
 
   // Unpack next to the extension (same volume → atomic renames).

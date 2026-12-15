@@ -13,76 +13,103 @@ import { ease } from './components/ui/motion';
 import { Toaster } from './components/ui/Toaster';
 import { UpdateBanner } from './components/update/UpdateBanner';
 import { DiffChecker } from './components/vfx/DiffChecker';
+import { chordFor, shortcutRows } from './lib/shortcuts';
 import { useStore } from './lib/store/createStore';
 import { settingsStore } from './lib/store/stores';
 
 const TAB_KEYS: Record<string, Tab> = { Digit1: 'search', Digit2: 'vfx', Digit3: 'presets', Digit4: 'settings' };
 
-function GlobalShortcuts({ setTab, toggleQuick, enabled }: { setTab: (t: Tab) => void; toggleQuick: () => void; enabled: boolean }) {
+function GlobalShortcuts({ setTab, toggleQuick, quick }: { setTab: (t: Tab) => void; toggleQuick: () => void; quick: boolean }) {
+  const { host, busy } = useHost();
   const { runCommand } = useExecutor();
   const { applySlot } = useLibrary();
+  const { shortcuts } = useStore(settingsStore);
+
+  useEffect(() => host.registerShortcuts?.(shortcuts), [host, shortcuts]);
+
   useEffect(() => {
-    if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && !e.altKey && e.code === 'KeyK') {
-        e.preventDefault();
-        toggleQuick();
-        return;
-      }
-      if (mod && !e.altKey && TAB_KEYS[e.code]) {
-        e.preventDefault();
-        setTab(TAB_KEYS[e.code]);
-        return;
-      }
-      if (e.altKey && !mod) {
-        const digit = /^Digit([1-9])$/.exec(e.code);
-        if (digit) {
-          e.preventDefault();
-          void applySlot(Number(digit[1]) - 1);
-          return;
-        }
-        const map: Record<string, Parameters<typeof runCommand>[0]> = { KeyD: 'diff.run', KeyB: 'diff.toggleBlend', KeyH: 'diff.contrast', KeyR: 'diff.restore' };
-        if (map[e.code]) {
-          e.preventDefault();
-          void runCommand(map[e.code]);
-        }
+      if (e.defaultPrevented) return;
+      const chord = chordFor(e);
+      if (!chord) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const search = target?.matches('[data-pqa-search]');
+      if (!search && target?.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return;
+      const action = shortcutRows.find(({ id }) => shortcuts[id] === chord)?.id;
+      const toggle = chord === 'Ctrl+K' || action === 'palette.open';
+      // Allow uppercase text while entering a query. The empty search doubles as the launcher.
+      if (search && /^Shift\+(?:[A-Z0-9]|Space)$/.test(chord) && (target as HTMLInputElement).value) return;
+      const tab = /^Ctrl\+[1-4]$/.test(chord) && TAB_KEYS[e.code];
+      if (!toggle && (quick || (!tab && !action))) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (toggle) toggleQuick();
+      else if (tab) setTab(tab);
+      else if (action && !busy) {
+        if (action.startsWith('preset.')) void applySlot(Number(action.slice(7)));
+        else void runCommand(action as Parameters<typeof runCommand>[0]);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [enabled, setTab, toggleQuick, runCommand, applySlot]);
+  }, [quick, setTab, toggleQuick, runCommand, applySlot, shortcuts, busy]);
   return null;
 }
 
 function PanelApp() {
+  const { host } = useHost();
   const [tab, setTab] = useState<Tab>('search');
   const [quick, setQuick] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const updater = useUpdater();
   useAutoUpdateCheck(updater.check);
 
-  const toggleQuick = useCallback(() => {
-    if (tab === 'search') setFocusSignal((n) => n + 1);
-    else setQuick((q) => !q);
-  }, [tab]);
-
+  const toggleQuick = useCallback(() => setQuick((q) => !q), []);
   const nav = useMemo(() => ({ setTab, openPalette: () => setQuick(true) }), []);
 
+  // A Premiere menu binding activates this panel without sending the chord to CEP.
+  // On keyboard re-entry restore search. Let a pointer activation finish its click.
   useEffect(() => {
-    const open = () => setQuick(true);
-    window.addEventListener('pqa:open-palette', open);
-    return () => window.removeEventListener('pqa:open-palette', open);
-  }, []);
+    if (host.kind === 'mock') return;
+    let timer: number;
+    let pointerDown = false;
+    const cancel = () => window.clearTimeout(timer);
+    const startClick = () => { pointerDown = true; cancel(); };
+    const finishClick = () => { pointerDown = false; };
+    const activate = () => {
+      cancel();
+      if (pointerDown || document.hidden) return;
+      timer = window.setTimeout(() => {
+        if (tab !== 'search') setQuick(true);
+        setFocusSignal((n) => n + 1);
+      }, 0);
+    };
+    window.addEventListener('focus', activate);
+    document.addEventListener('visibilitychange', activate);
+    window.addEventListener('pointerdown', startClick, true);
+    window.addEventListener('pointerup', finishClick, true);
+    window.addEventListener('pointercancel', finishClick, true);
+    window.addEventListener('blur', cancel);
+    return () => {
+      cancel();
+      window.removeEventListener('focus', activate);
+      document.removeEventListener('visibilitychange', activate);
+      window.removeEventListener('pointerdown', startClick, true);
+      window.removeEventListener('pointerup', finishClick, true);
+      window.removeEventListener('pointercancel', finishClick, true);
+      window.removeEventListener('blur', cancel);
+    };
+  }, [host, tab]);
 
   return (
     <NavigationProvider value={nav}>
-      <GlobalShortcuts setTab={setTab} toggleQuick={toggleQuick} enabled={!quick} />
+      <GlobalShortcuts setTab={setTab} toggleQuick={toggleQuick} quick={quick} />
       {quick ? (
         // Quick Apply mode: just the palette — no header, tabs or status.
         <motion.div role="dialog" aria-modal="true" aria-label="Quick apply" className="h-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={ease.fast}>
           <CommandPalette
             variant="modal"
+            focusSignal={focusSignal}
             onClose={() => setQuick(false)}
             onOpenSettings={() => {
               setQuick(false);
@@ -118,7 +145,7 @@ function PanelApp() {
   );
 }
 
-/** Floating Quick-Apply window (CEP "Modeless" extension, or ?palette in the browser). */
+/** Standalone browser preview (?palette). */
 function PaletteWindow() {
   const nav = useMemo(() => ({ setTab: () => undefined, openPalette: () => undefined }), []);
   return (

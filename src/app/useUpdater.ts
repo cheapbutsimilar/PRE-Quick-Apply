@@ -60,12 +60,14 @@ export function useUpdater() {
   };
 }
 
-/** Rate-limited startup check (main panel only; the palette window shares the persisted result). */
+/** Rate-limited startup check. */
 export function useAutoUpdateCheck(check: (manual?: boolean) => Promise<unknown>, enabled = true) {
   const auto = useStore(settingsStore).autoCheckUpdates;
   useEffect(() => {
     if (!enabled || !shouldAutoCheck(updateStore.get(), auto)) return;
-    const id = window.setTimeout(() => void check(false), STARTUP_DELAY_MS);
+    const id = window.setTimeout(() => {
+      if (shouldAutoCheck(updateStore.get(), settingsStore.get().autoCheckUpdates)) void check(false);
+    }, STARTUP_DELAY_MS);
     return () => window.clearTimeout(id);
   }, [enabled, auto, check]);
 }

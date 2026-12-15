@@ -17,8 +17,8 @@ type Row = { type: 'header'; label: string; key: string } | { type: 'item'; resu
 export interface CommandPaletteProps {
   /**
    * docked — Search tab inside the panel (filter row, compact footer)
-   * modal  — Ctrl+K Quick Apply that replaces the whole panel
-   * window — the floating "PRE Quick Apply – Palette" extension (FX Console style)
+   * modal  — Quick Apply that replaces the whole panel
+   * window — standalone browser preview
    */
   variant: 'docked' | 'modal' | 'window';
   onClose?: () => void;
@@ -88,7 +88,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
     if (select) inputRef.current?.select();
   }, []);
 
-  useEffect(() => focusInput(), [focusSignal, focusInput]);
+  useEffect(() => focusInput(focusSignal > 0), [focusSignal, focusInput]);
 
   // Floating window: every time it is brought up (shortcut / menu), focus + select the query.
   useEffect(() => {
@@ -114,7 +114,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
       try {
         const ok = await execute(item, opts);
         if (!ok) return;
-        if (variant === 'modal') onClose?.();
+        if (variant === 'modal' && item.ref !== 'palette.open' && (item.kind === 'command' || settingsStore.get().closePaletteOnApply)) onClose?.();
         if (variant === 'window' && settingsStore.get().closePaletteOnApply && item.kind !== 'command') host.close?.();
       } finally {
         setRunning(null);
@@ -134,23 +134,24 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     const mod = e.metaKey || e.ctrlKey;
     const step = (delta: number) => {
       e.preventDefault();
       if (itemRows.length) setActive((a) => (a + delta + itemRows.length) % itemRows.length);
     };
-    if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) step(1);
-    else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) step(-1);
+    if (e.key === 'ArrowDown' || (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 'n')) step(1);
+    else if (e.key === 'ArrowUp' || (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 'p')) step(-1);
     else if (e.key === 'PageDown') {
       e.preventDefault();
-      setActive((a) => Math.min(itemRows.length - 1, a + 10));
+      setActive((a) => Math.max(0, Math.min(itemRows.length - 1, a + 10)));
     } else if (e.key === 'PageUp') {
       e.preventDefault();
       setActive((a) => Math.max(0, a - 10));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (current) void run(current, e.altKey ? { placement: 'start' } : e.shiftKey ? { placement: 'both' } : undefined);
-    } else if (mod && e.code === 'KeyD') {
+    } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD') {
       e.preventDefault();
       if (current) toggleFavorite(current.id);
     } else if (e.key === 'Tab') {
@@ -214,7 +215,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
                 <X className="h-3 w-3" />
               </button>
             ) : (
-              <Kbd keys="Ctrl+K" />
+              <Kbd keys={settings.shortcuts['palette.open']} />
             )}
           </div>
           <div className="no-scrollbar flex gap-3 overflow-x-auto px-0.5 pb-1 pt-2">
@@ -269,7 +270,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
 
       {/* ── shortcut help popover ── */}
       {help && (
-        <div className="absolute inset-x-2 bottom-8 z-10 rounded-md border border-ui-line2 bg-ui-raised p-3 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+        <div className="absolute inset-x-2 bottom-8 z-10 max-h-[85%] overflow-y-auto rounded-md border border-ui-line2 bg-ui-raised p-3 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
           <button type="button" aria-label="Close shortcut help" onClick={() => setHelp(false)} className="absolute right-2 top-2 text-ui-faint hover:text-ui-text">
             <X className="h-3 w-3" />
           </button>
@@ -319,6 +320,7 @@ function SearchInput({
 }) {
   return (
     <input
+      data-pqa-search=""
       ref={inputRef}
       value={query}
       onChange={(e) => {
