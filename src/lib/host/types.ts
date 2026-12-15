@@ -1,3 +1,4 @@
+import type { Shortcuts } from '../shortcuts';
 import type { InstalledLists, ItemKind } from '../catalog';
 
 export type HostKind = 'cep' | 'uxp' | 'mock';
@@ -30,11 +31,11 @@ export interface HostAdapter {
   kind: HostKind;
   /** Short label for the status pill. */
   label: string;
-  /** True when running as the floating Quick-Apply palette window. */
+  /** Standalone preview in browser dev mode only. */
   isPalette: boolean;
   call<T = unknown>(command: HostCommand, payload?: unknown): Promise<T>;
-  /** Open the floating palette window (CEP only). */
-  openPalette?: () => void;
+  /** Replace the CEP key interests while capturing or after rebinding. */
+  registerShortcuts?: (bindings: Shortcuts, capturing?: boolean) => void;
   /** Bring up the docked main panel (from the palette window). */
   openPanel?: () => void;
   /** Close this window (palette mode). */

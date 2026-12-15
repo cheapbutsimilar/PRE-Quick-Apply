@@ -11,7 +11,7 @@ export function useStore<T>(store: Store<T>): T {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
 
-/** Tiny external store. With `key`, state is persisted to localStorage and synced across windows (panel ↔ palette). */
+/** Tiny external store. With `key`, state is persisted to localStorage and synced across windows. */
 export function createStore<T>(initial: T, key?: string, sanitize: (raw: unknown) => T = (r) => r as T): Store<T> {
   const storageKey = key ? `pqa:${key}` : null;
   const listeners = new Set<() => void>();

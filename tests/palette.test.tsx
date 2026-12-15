@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
 import { HostProvider } from '../src/app/HostProvider';
 import { createMockAdapter, resetMockProject } from '../src/lib/host/mockAdapter';
-import { favoritesStore, presetsStore, recentsStore } from '../src/lib/store/stores';
+import { favoritesStore, presetsStore, recentsStore, settingsStore, updateSettings, setSlot } from '../src/lib/store/stores';
 
 function setup(palette = false) {
   const host = createMockAdapter({ latency: 0, palette });
@@ -18,6 +18,7 @@ function setup(palette = false) {
 beforeEach(() => {
   resetMockProject();
   favoritesStore.reset();
+  settingsStore.reset();
   recentsStore.reset();
   presetsStore.reset();
 });
@@ -130,7 +131,84 @@ describe('command palette (UI)', () => {
   it('footer explains how to bind a Premiere keyboard shortcut', () => {
     setup(true);
     fireEvent.click(screen.getByRole('button', { name: /keyboard shortcut/i }));
-    expect(screen.getByText('Open the palette with one key')).toBeTruthy();
-    expect(screen.getByTitle('Copy menu name').textContent).toContain('PRE Quick Apply – Palette');
+    expect(screen.getByText(/Timeline \/ Program Monitor/)).toBeTruthy();
+    expect(screen.getByTitle('Copy menu name').textContent).toBe('PRE Quick Apply');
+  });
+
+  it('toggles and focuses Quick Apply from docked search, ignores repeats and IME', () => {
+    const input = setup();
+    const chord = { code: 'KeyC', key: 'C', shiftKey: true };
+    fireEvent.keyDown(input, { ...chord, isComposing: true });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.keyDown(input, chord);
+    const search = screen.getByRole('combobox');
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { ...chord, repeat: true });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(search, chord);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const docked = screen.getByRole('combobox');
+    fireEvent.change(docked, { target: { value: 'a' } });
+    expect(fireEvent.keyDown(docked, chord)).toBe(true);
+    fireEvent.keyDown(docked, { key: 'Enter', isComposing: true });
+    expect(recentsStore.get()).toHaveLength(0);
+  });
+
+  it('records, rejects conflicts, persists, dispatches and resets shortcuts without triggering actions during capture', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const field = await screen.findByLabelText('Quick Apply shortcut') as HTMLInputElement;
+    expect(field.value).toBe('Shift+C');
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: 'd', code: 'KeyD', altKey: true });
+    expect(screen.getByRole('alert').textContent).toContain('Already used');
+    expect(settingsStore.get().shortcuts['palette.open']).toBe('Shift+C');
+    fireEvent.keyDown(field, { key: 'F8', code: 'F8' });
+    expect(JSON.parse(localStorage.getItem('pqa:settings')!).shortcuts['palette.open']).toBe('F8');
+    expect(field.value).toBe('F8');
+    fireEvent.keyDown(window, { code: 'KeyC', shiftKey: true });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText('Adjustment layer item name'), { code: 'F8' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.keyDown(window, { code: 'F8' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    fireEvent.click(screen.getByLabelText('Reset Quick Apply shortcut'));
+    expect(settingsStore.get().shortcuts['palette.open']).toBe('Shift+C');
+    for (const [label, code] of [['Run Difference Check', 'F6'], ['Preset slot 9', 'F7']]) {
+      const field = screen.getByLabelText(label + ' shortcut');
+      act(() => field.focus());
+      fireEvent.keyDown(field, { code, key: code });
+    }
+    expect(settingsStore.get().shortcuts).toMatchObject({ 'diff.run': 'F6', 'preset.8': 'F7' });
+    fireEvent.click(screen.getByText('Reset all shortcuts'));
+    expect(settingsStore.get().shortcuts).toMatchObject({ 'diff.run': 'Alt+D', 'preset.8': 'Alt+9' });
+  });
+
+  it('routes rebound preset and VFX keys to the selected V2 edit', async () => {
+    const demo = resetMockProject();
+    setSlot(8, { name: 'Blur', effects: [{ kind: 'video-effect', name: 'Gaussian Blur', matchName: '', params: [] }] });
+    updateSettings({ shortcuts: { ...settingsStore.get().shortcuts, 'preset.8': 'F6', 'diff.run': 'Shift+F9' } });
+    setup();
+    const clip = demo.sim.sequence!.vTracks[1].items[0];
+    await act(async () => { fireEvent.keyDown(window, { code: 'F6' }); });
+    expect(clip.component('AE.ADBE Gaussian Blur 2')).toBeDefined();
+    await act(async () => { fireEvent.keyDown(window, { code: 'F9', shiftKey: true }); });
+    expect(clip.component('AE.ADBE Opacity')!.param('Blend Mode')).toBe(23);
+  });
+
+  it('refocuses search on native menu activation and leaves pointer visits on the current tab', async () => {
+    const host = { ...createMockAdapter({ latency: 0 }), kind: 'cep' as const };
+    render(<HostProvider host={host}><App /></HostProvider>);
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const field = await screen.findByLabelText('Adjustment layer item name');
+    fireEvent.focus(window);
+    fireEvent.pointerDown(field);
+    fireEvent.pointerUp(field);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    fireEvent.focus(window);
+    const search = await screen.findByRole('combobox');
+    await waitFor(() => expect(document.activeElement).toBe(search));
   });
 });

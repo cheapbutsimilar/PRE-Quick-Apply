@@ -47,9 +47,6 @@ export function createMockAdapter(options: { latency?: number; palette?: boolean
       if (!env.ok) throw new HostError(env.code ?? 'HOST_ERROR', env.error ?? 'Unknown error');
       return env.data as T;
     },
-    openPalette: () => {
-      window.dispatchEvent(new CustomEvent('pqa:open-palette'));
-    },
     openPanel: () => {
       window.location.href = window.location.pathname;
     },

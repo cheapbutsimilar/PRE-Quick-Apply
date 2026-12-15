@@ -88,7 +88,15 @@ describe('apply', () => {
     expect(seq().vTracks[1].items[0].component('AE.ADBE Gaussian Blur 2')).toBeDefined();
   });
 
-  it('falls back to matchName when the display name is unknown (localized UI)', () => {
+  it('prefers the stable ID over an ambiguous English name, then retries display name for legacy QE', () => {
+    const apply = (matchName: string) => call('apply', { kind: 'video-effect', name: 'Crop', matchName });
+    expect(apply('AE.ADBE Gaussian Blur 2').ok).toBe(true);
+    expect(seq().vTracks[1].items[0].component('AE.ADBE Gaussian Blur 2')).toBeDefined();
+    expect(apply('Unknown ID').ok).toBe(true);
+    expect(seq().vTracks[1].items[0].component('AE.ADBE Crop')).toBeDefined();
+  });
+
+  it('resolves by matchName when the display name is unknown (localized UI)', () => {
     const r = call('apply', { kind: 'video-effect', name: '가우시안 흐림', matchName: 'AE.ADBE Gaussian Blur 2' });
     expect(r.ok).toBe(true);
   });
@@ -166,6 +174,57 @@ describe('VFX difference checker', () => {
     expect(r.data.alignedFrom).toMatchObject({ track: 1, startSeconds: 1.25 });
   });
 
+  it('refuses to overwrite the previous shot while placing bin footage', () => {
+    demo.sim.clearSelection();
+    seq().vTracks[0].items[1].setSelected(true);
+    expect(call('diffRun').code).toBe('TRACK_BUSY');
+    expect(seq().vTracks[1].items[0].endTicks).toBe(6.25 * TPS);
+  });
+
+  it('moves the existing edit, preserves its effects and restores only the changed crop edge', () => {
+    const clip = seq().vTracks[1].items[0];
+    call('apply', { kind: 'video-effect', name: 'Crop' });
+    const crop = clip.component('AE.ADBE Crop')!;
+    crop.properties[0].setValue(8);
+    crop.properties[2].setValue(12);
+    expect(call('diffRun').ok).toBe(true);
+    expect(seq().vTracks[1].items[0]).toBe(clip);
+    expect(call('diffCompare', { mode: 'split' }).ok).toBe(true);
+    expect(crop.param('Left')).toBe(8);
+    expect(crop.param('Right')).toBe(50);
+    call('diffCompare', { mode: 'wipe', position: 80 });
+    call('diffRestore');
+    expect(crop.param('Right')).toBe(12);
+  });
+
+  it('leaves animated Crop and editor keyframes alone', () => {
+    call('apply', { kind: 'video-effect', name: 'Crop' });
+    const right = seq().vTracks[1].items[0].component('AE.ADBE Crop')!.properties[2];
+    right.setValue(7);
+    right.isTimeVarying = () => true;
+    call('diffRun');
+    expect(call('diffCompare', { mode: 'split' }).code).toBe('KEYFRAMES');
+    call('diffRestore');
+    expect(right.getValue()).toBe(7);
+  });
+
+  it('toggles from live, localized V2 after Premiere Undo and never targets a replacement', () => {
+    const clip = seq().vTracks[1].items[0];
+    const param = clip.component('AE.ADBE Opacity')!.properties[1];
+    param.displayName = '혼합 모드';
+    call('diffRun', { blendValue: 18 });
+    param.setValue(0);
+    expect(call('diffState').data.blend).toBe('normal');
+    expect(call('diffBlend', { mode: 'toggle', blendValue: 18 }).data.blend).toBe('difference');
+    expect(param.getValue()).toBe(18);
+    expect(blendOf(0)).toBe(0);
+    clip.remove();
+    seq().vTracks[1].place(demo.media.vfxA, 0, 5 * TPS).component('AE.ADBE Opacity')!.properties[1].setValue(4);
+    expect(call('diffBlend', { mode: 'toggle' }).code).toBe('VFX_MISSING');
+    call('diffRestore');
+    expect(blendOf(1)).toBe(4);
+  });
+
   it('is idempotent when already aligned', () => {
     call('diffRun', { blendValue: DIFFERENCE });
     const r = call('diffRun', { blendValue: DIFFERENCE });
@@ -176,6 +235,7 @@ describe('VFX difference checker', () => {
 
   it('places footage selected in the Project panel when only the V1 original is selected', () => {
     demo.sim.clearSelection();
+    seq().vTracks[1].items[0].endTicks = 5 * TPS; // free V2 before placing the next delivery
     seq().vTracks[0].items[1].setSelected(true); // SH020 plate (nothing above it)
     const r = call('diffRun', { blendValue: DIFFERENCE });
     expect(r.ok).toBe(true);

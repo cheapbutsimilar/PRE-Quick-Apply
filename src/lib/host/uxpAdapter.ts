@@ -60,7 +60,7 @@ async function blendParam(item: any) {
       const param = await comp.getParam(j);
       if (/blend/i.test(param.displayName ?? '')) return param;
     }
-    return comp.getParam(1);
+    if (n > 1) return comp.getParam(1);
   }
   throw new HostError('NO_OPACITY', 'Selected clip has no Opacity component.');
 }
@@ -68,7 +68,7 @@ async function blendParam(item: any) {
 export function createUxpAdapter(ppro: Ppro): HostAdapter {
   const commands: Partial<Record<HostCommand, (payload: any) => Promise<unknown>>> = {
     async ping() {
-      return { host: 'PPRO', version: '1.0.0', appVersion: 'UXP', qe: false };
+      return { host: 'PPRO', version: __PQA_VERSION__, appVersion: 'UXP', qe: false };
     },
     async getContext(): Promise<HostContext> {
       const p = await ppro.Project.getActiveProject();
@@ -124,18 +124,39 @@ export function createUxpAdapter(ppro: Ppro): HostAdapter {
     },
     async diffBlend(p: { mode: 'difference' | 'normal' | 'toggle'; blendValue?: number; normalValue?: number }) {
       const { project: proj, sequence: seq } = await sequence(ppro);
-      const items = await selectedTrackItems(seq);
-      if (items.length === 0) throw new HostError('NO_TARGET', 'Select the VFX clip (V2).');
-      const value = p.mode === 'normal' ? (p.normalValue ?? UXP_BLEND.normal) : (p.blendValue ?? UXP_BLEND.difference);
-      const params = await Promise.all(items.map(blendParam));
-      transact(proj, 'Set blend mode', (compound) => {
-        for (const param of params) compound.addAction(param.createSetValueAction(param.createKeyframe(value), true));
+      const targets = [];
+      for (const item of await selectedTrackItems(seq)) {
+        if ((await item.getTrackIndex?.()) !== 1 || (await item.getType?.()) === 2) continue;
+        if (typeof item.getComponentChain !== 'function') continue;
+        try {
+          targets.push({ item, param: await blendParam(item) });
+        } catch (error) {
+          if (!(error instanceof HostError && error.code === 'NO_OPACITY')) throw error;
+        }
+      }
+      if (targets.length !== 1) throw new HostError('NO_TARGET', 'Select one VFX clip on V2.');
+      const { item, param } = targets[0];
+      const difference = p.blendValue ?? UXP_BLEND.difference;
+      let blend = p.mode;
+      if (blend === 'toggle') {
+        const current = await param.getStartValue();
+        blend = (current?.value ?? current) === difference ? 'normal' : 'difference';
+      }
+      const value = blend === 'normal' ? (p.normalValue ?? UXP_BLEND.normal) : difference;
+      const name = await item.getName();
+      const key = await param.createKeyframe(value);
+      const result = await transact(proj, 'Set blend mode', (compound) => {
+        compound.addAction(param.createSetValueAction(key, true));
       });
-      return null;
+      if (result === false) throw new HostError('HOST_ERROR', 'Could not set the V2 blend mode.');
+      return { blend, name };
     },
   };
-  commands.diffRun = (p: { blendValue?: number }) => commands.diffBlend!({ mode: 'difference', blendValue: p.blendValue });
-  commands.diffRestore = (p: { normalValue?: number }) => commands.diffBlend!({ mode: 'normal', normalValue: p.normalValue });
+  commands.diffRun = (p) => commands.diffBlend!({ ...p, mode: 'difference' });
+  commands.diffRestore = async (p) => {
+    const { name } = await commands.diffBlend!({ ...p, mode: 'normal' }) as { name: string };
+    return { restored: [name], removedInspection: false };
+  };
 
   return {
     kind: 'uxp',

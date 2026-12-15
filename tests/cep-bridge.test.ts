@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCepAdapter, jsxString } from '../src/lib/host/cepAdapter';
+import { cepKeys } from '../src/lib/host/cepKeys';
+import { defaultShortcuts } from '../src/lib/shortcuts';
 import { createDemoProject } from '../src/mock/demoProject';
 import { loadHostScript } from '../src/mock/runHost';
 import type { HostContext } from '../src/lib/host';
@@ -73,8 +75,20 @@ describe('CEP bridge', () => {
     expect(demo.sim.sequence!.vTracks[1].items[0].component('AE.ADBE Gaussian Blur 2')).toBeDefined();
   });
 
-  it('detects the floating palette extension', () => {
-    installFakeCep('com.prequickapply.panel.palette');
-    expect(createCepAdapter().isPalette).toBe(true);
+  it('registers navigation and current bindings on both platforms, including capture mode', () => {
+    installFakeCep();
+    const host = createCepAdapter();
+    let keys: unknown[] = [];
+    window.__adobe_cep__!.registerKeyEventsInterest = (data) => { keys = JSON.parse(data); };
+    host.registerShortcuts!(defaultShortcuts);
+    expect(keys).toContainEqual(expect.objectContaining({ keyCode: 67, shiftKey: true }));
+    expect(keys).toContainEqual({ keyCode: 40 });
+    host.registerShortcuts!({ ...defaultShortcuts, 'palette.open': 'Alt+Q' });
+    expect(keys).toContainEqual(expect.objectContaining({ keyCode: 81, altKey: true }));
+    expect(keys).not.toContainEqual(expect.objectContaining({ keyCode: 67, shiftKey: true }));
+    const mac = cepKeys(defaultShortcuts, false, true);
+    expect(mac).toContainEqual(expect.objectContaining({ keyCode: 8, shiftKey: true }));
+    expect(mac).toContainEqual(expect.objectContaining({ keyCode: 40, metaKey: true }));
+    expect(cepKeys(defaultShortcuts, true, true)).toContainEqual(expect.objectContaining({ keyCode: 0, altKey: true }));
   });
 });

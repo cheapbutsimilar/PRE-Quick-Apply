@@ -65,12 +65,12 @@ export function useVfx() {
   const run = useCallback(
     () =>
       guarded(
-        () => call<DiffSummary>('diffRun', { blendValue: settings.blendDifference, normalValue: settings.blendNormal }, 'diffRun'),
+        () => call<DiffSummary | { name: string }>('diffRun', { blendValue: settings.blendDifference, normalValue: settings.blendNormal }, 'diffRun'),
         (d) =>
           toast(
             'success',
             'Difference check ready',
-            `${d.vfx.name} over ${d.original.name}${d.alignedFrom ? ' — aligned to V' + (d.vfx.track + 1) : ''}`,
+            'name' in d ? `V2 · ${d.name}` : `${d.vfx.name} over ${d.original.name}${d.alignedFrom ? ' — aligned to V' + (d.vfx.track + 1) : ''}`,
           ),
       ),
     [call, settings.blendDifference, settings.blendNormal],
@@ -78,7 +78,7 @@ export function useVfx() {
 
   const setBlend = useCallback(
     (mode: 'difference' | 'normal' | 'toggle') =>
-      guarded(() => call<DiffSummary>('diffBlend', { mode, ...blendValues }, 'diffBlend'), (d) =>
+      guarded(() => call<Pick<DiffSummary, 'blend'>>('diffBlend', { mode, ...blendValues }, 'diffBlend'), (d) =>
         toast('info', d.blend === 'difference' ? 'Blend: Difference' : 'Blend: Normal'),
       ),
     [call, settings.blendDifference, settings.blendNormal],
@@ -106,7 +106,7 @@ export function useVfx() {
     () =>
       guarded(
         () => call<RestoreResult>('diffRestore', blendValues, 'diffRestore'),
-        (r) => toast('success', 'Restored', `${r.restored.join(', ') || 'Clip'} back to Normal${r.removedInspection ? ' · inspection layer removed' : ''}`),
+        (r) => toast('success', 'Restored', `${r.restored.join(', ') || 'Session ended'}${r.removedInspection ? ' · inspection layer removed' : ''}`),
       ),
     [call, settings.blendDifference, settings.blendNormal],
   );
@@ -181,7 +181,7 @@ export interface ExecuteOptions {
 
 /** Run any catalog item: effect / transition / preset / command. Resolves true on success. */
 export function useExecutor() {
-  const { call, host } = useHost();
+  const { call } = useHost();
   const nav = useNavigation();
   const vfx = useVfx();
   const lib = useLibrary();
@@ -208,8 +208,7 @@ export function useExecutor() {
         case 'preset.capture':
           return lib.capture();
         case 'palette.open':
-          if (host.openPalette) host.openPalette();
-          else nav.openPalette();
+          nav.openPalette();
           return true;
         case 'nav.search':
           nav.setTab('search');
@@ -229,7 +228,7 @@ export function useExecutor() {
           return true;
       }
     },
-    [vfx, lib, nav, host],
+    [vfx, lib, nav],
   );
 
   const execute = useCallback(

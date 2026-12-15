@@ -34,7 +34,6 @@ const DEFS: CommandDef[] = [
     category: 'VFX Checker',
     keywords: ['difference', 'qc', 'compare', 'review', '검수', '차이', 'diff'],
     description: 'Align VFX over the original on V2 and set blend mode to Difference',
-    shortcut: 'Alt+D',
     popularity: 9,
   },
   {
@@ -42,7 +41,6 @@ const DEFS: CommandDef[] = [
     name: 'VFX: Toggle Difference / Normal',
     category: 'VFX Checker',
     keywords: ['blend mode', 'ab', 'flip'],
-    shortcut: 'Alt+B',
     popularity: 6,
   },
   {
@@ -50,7 +48,6 @@ const DEFS: CommandDef[] = [
     name: 'VFX: Toggle High-Contrast Inspection',
     category: 'VFX Checker',
     keywords: ['exposure', 'boost', 'gain', 'curves', 'adjustment layer', '대비'],
-    shortcut: 'Alt+H',
     popularity: 6,
   },
   {
@@ -73,7 +70,6 @@ const DEFS: CommandDef[] = [
     name: 'VFX: Restore / Revert',
     category: 'VFX Checker',
     keywords: ['normal', 'undo', 'reset', 'clean up', '복구', '원복'],
-    shortcut: 'Alt+R',
     popularity: 8,
   },
   {
@@ -93,9 +89,9 @@ const DEFS: CommandDef[] = [
   },
   {
     id: 'palette.open',
-    name: 'Open Floating Quick-Apply Palette',
+    name: 'Open Quick Apply Palette',
     category: 'Window',
-    keywords: ['window', 'modeless', 'popup'],
+    keywords: ['search', 'popup'],
     popularity: 2,
   },
   { id: 'nav.search', name: 'Go to Search', category: 'Navigate', shortcut: 'Ctrl+1', popularity: 1 },

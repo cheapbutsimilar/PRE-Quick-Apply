@@ -214,6 +214,14 @@ export class TrackItem {
     this.selected = v;
     this.sim.bump();
   }
+  move(delta: Time) {
+    const ticks = toTicks(delta);
+    this.startTicks += ticks;
+    this.endTicks += ticks;
+    this.track.sort();
+    this.sim.bump();
+    return 0;
+  }
   remove(_ripple?: boolean, _alignToVideo?: boolean) {
     this.track.removeItem(this);
     return 0;

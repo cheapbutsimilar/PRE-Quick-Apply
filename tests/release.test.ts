@@ -179,8 +179,17 @@ describe('Windows installer (installer/pre-quick-apply.nsi)', () => {
   });
 });
 
-describe('CEP manifest', () => {
-  it('enables Node for the 1-click updater in both extensions', () => {
-    expect(read('CSXS/manifest.xml').match(/<Parameter>--enable-nodejs<\/Parameter>/g)).toHaveLength(2);
+describe('extension menus', () => {
+  it('ships one CEP panel with Node for the updater, and one matching UXP panel', () => {
+    const xml = new DOMParser().parseFromString(read('CSXS/manifest.xml'), 'application/xml');
+    expect(xml.querySelectorAll('ExtensionList > Extension')).toHaveLength(1);
+    expect(xml.querySelectorAll('DispatchInfoList > Extension')).toHaveLength(1);
+    expect(xml.querySelector('ExtensionList > Extension')?.getAttribute('Id')).toBe('com.prequickapply.panel.main');
+    expect([...xml.querySelectorAll('Menu')].map((node) => node.textContent)).toEqual(['PRE Quick Apply']);
+    expect(xml.querySelector('Type')?.textContent).toBe('Panel');
+    expect(xml.querySelector('CEFCommandLine')?.textContent).toContain('--enable-nodejs');
+    expect(read('.debug')).not.toContain('.palette');
+    const { entrypoints } = JSON.parse(read('uxp/manifest.json'));
+    expect(entrypoints).toEqual([expect.objectContaining({ type: 'panel', label: { default: 'PRE Quick Apply' } })]);
   });
 });

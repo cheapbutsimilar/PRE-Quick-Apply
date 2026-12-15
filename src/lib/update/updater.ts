@@ -36,11 +36,13 @@ export function checkForUpdates(source: Pick<UpdateSource, 'fetchLatest'>, opts:
   const now = opts.now ?? Date.now();
   const current = opts.current ?? CURRENT_VERSION;
   const run = updateRunStore.get();
-  const busy = run.phase === 'downloading' || run.phase === 'installing';
-  if (!busy) updateRunStore.set({ ...IDLE_RUN, phase: 'checking' });
+  if (run.phase === 'downloading' || run.phase === 'installing' || run.phase === 'installed') {
+    return Promise.resolve({ status: 'error', error: 'Finish the update and reload before checking again.' });
+  }
+  updateRunStore.set({ ...IDLE_RUN, phase: 'checking' });
   inflight = (async (): Promise<CheckResult> => {
     try {
-      const release = await source.fetchLatest();
+      const release = await Promise.resolve().then(() => source.fetchLatest());
       updateStore.set((s) => ({ ...s, lastCheckedAt: now, latest: release, error: null }));
       return isNewerVersion(release.version, current) ? { status: 'available', release } : { status: 'current', release };
     } catch (e) {
@@ -48,7 +50,7 @@ export function checkForUpdates(source: Pick<UpdateSource, 'fetchLatest'>, opts:
       updateStore.set((s) => ({ ...s, lastCheckedAt: now, error }));
       return { status: 'error', error };
     } finally {
-      if (!busy) updateRunStore.set((r) => (r.phase === 'checking' ? IDLE_RUN : r));
+      updateRunStore.set((r) => (r.phase === 'checking' ? IDLE_RUN : r));
       inflight = null;
     }
   })();
@@ -64,7 +66,7 @@ export type InstallResult = 'installed' | 'opened' | 'error';
 /** 1-click update: download + install (or hand off to the browser when the panel can't). */
 export async function installUpdate(source: UpdateSource, release: ReleaseInfo): Promise<InstallResult> {
   const phase = updateRunStore.get().phase;
-  if (phase === 'downloading' || phase === 'installing') return 'error';
+  if (phase !== 'idle' && phase !== 'error') return 'error';
   updateRunStore.set({ phase: 'downloading', progress: 0, version: release.version, message: null });
   try {
     const outcome = await source.install(release, (step, progress) => {

@@ -1,9 +1,12 @@
 import { Check, Copy, Keyboard } from 'lucide-react';
 import { useState } from 'react';
+import { useHost } from '../../app/HostProvider';
+import { useStore } from '../../lib/store/createStore';
+import { settingsStore } from '../../lib/store/stores';
 import { cn } from '../ui/cn';
 import { Kbd } from '../ui/Kbd';
 
-export const PALETTE_MENU_NAME = 'PRE Quick Apply – Palette';
+export const PALETTE_MENU_NAME = 'PRE Quick Apply';
 
 const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 
@@ -30,13 +33,15 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** How to open the floating palette with one key, the way FX Console / AE Quick Apply work. */
+/** Premiere owns shortcuts outside the extension. */
 export function ShortcutHelp({ className }: { className?: string }) {
+  const { host } = useHost();
+  const key = useStore(settingsStore).shortcuts['palette.open'];
   const [copied, setCopied] = useState(false);
   return (
     <div className={cn('space-y-2 text-[11.5px] leading-snug text-ui-dim', className)}>
       <div className="flex items-center gap-1.5 text-[12px] font-medium text-ui-text">
-        <Keyboard className="h-3.5 w-3.5 text-ui-muted" strokeWidth={1.75} /> Open the palette with one key
+        <Keyboard className="h-3.5 w-3.5 text-ui-muted" strokeWidth={1.75} /> Timeline / Program Monitor <Kbd keys={key} />
       </div>
       <ol className="list-decimal space-y-1.5 pl-4 marker:text-ui-faint">
         <li>
@@ -53,16 +58,15 @@ export function ShortcutHelp({ className }: { className?: string }) {
             {PALETTE_MENU_NAME}
             {copied ? <Check className="h-3 w-3 text-ui-accent" /> : <Copy className="h-3 w-3 text-ui-muted" />}
           </button>{' '}
-          (Application › Window › Extensions).
+          {host.kind === 'uxp' ? '(Plugins, if available).' : '(Application › Window › Extensions).'}
         </li>
         <li>
-          Assign a free key — e.g. <Kbd keys="Shift+Space" /> or <Kbd keys="Ctrl+Space" />. Press it to open, type, <Kbd keys="Enter" /> to apply, <Kbd keys="Esc" /> to close.
+          Assign <Kbd keys={key} /> here too. Resolve any conflict, then save. Repeat after changing Quick Apply in Settings.
         </li>
       </ol>
       <p className="text-[11px] text-ui-muted">
-        {isMac
-          ? 'Not listed in your build? macOS System Settings › Keyboard › Keyboard Shortcuts › App Shortcuts → add Adobe Premiere Pro with the exact menu title above.'
-          : 'Not listed in your build? Bind the Window › Extensions menu item with an OS tool such as AutoHotkey.'}
+        Premiere controls text editing and panel activation. If the command is missing or only toggles visibility, focus the panel first.
+        Use <Kbd keys={key} /> or <Kbd keys="Ctrl+K" /> inside the panel.
       </p>
     </div>
   );
