@@ -31,13 +31,13 @@ export interface HostAdapter {
   kind: HostKind;
   /** Short label for the status pill. */
   label: string;
-  /** Standalone preview in browser dev mode only. */
+  /** A standalone search window, including its browser preview. */
   isPalette: boolean;
   call<T = unknown>(command: HostCommand, payload?: unknown): Promise<T>;
   /** Replace the CEP key interests while capturing or after rebinding. */
   registerShortcuts?: (bindings: Shortcuts, capturing?: boolean) => void;
-  /** Bring up the docked main panel (from the palette window). */
-  openPanel?: () => void;
+  /** Resize a modeless host window when switching between search and tools. */
+  resizeWindow?: (compact: boolean) => void;
   /** Close this window (palette mode). */
   close?: () => void;
 }

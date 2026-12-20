@@ -123,7 +123,7 @@ export function SettingsPanel() {
         <Field label="Transition duration" hint="Frames">
           <NumberInput label="Transition duration in frames" value={s.transitionFrames} min={1} max={600} onChange={(v) => updateSettings({ transitionFrames: v })} />
         </Field>
-        <Field label="Close palette after apply" hint="Return to the previous tab after applying an effect or preset">
+        <Field label="Close palette after apply" hint="Dismiss Quick Apply after applying an effect or preset">
           <Switch label="Close palette after apply" checked={s.closePaletteOnApply} onChange={(v) => updateSettings({ closePaletteOnApply: v })} />
         </Field>
       </Group>

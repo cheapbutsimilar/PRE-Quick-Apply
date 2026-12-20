@@ -56,7 +56,7 @@ export const ResultRow = memo(function ResultRow({ item, positions, active, favo
       >
         <Star className="h-3 w-3" strokeWidth={1.75} fill={favorite ? 'currentColor' : 'none'} />
       </button>
-      <span className={cn('max-w-[46%] shrink-0 truncate text-right text-[11px]', active ? 'text-white/75' : 'text-ui-muted')}>{itemPath(item)}</span>
+      <span className={cn('shrink-0 truncate text-right text-[11px]', active ? 'hidden max-w-[32%] text-white/75 min-[370px]:inline min-[500px]:max-w-[46%]' : 'max-w-[40%] text-ui-muted')}>{itemPath(item)}</span>
       {running ? (
         <Spinner className="text-white" />
       ) : active ? (

@@ -13,6 +13,7 @@ export interface AdobeCEPNative {
   getSystemPath(pathType: string): string;
   requestOpenExtension(extensionId: string, params: string): void;
   closeExtension(): void;
+  resizeContent?(width: number, height: number): void;
   registerKeyEventsInterest(keyEventsInterest: string): void;
   addEventListener?(type: string, listener: (event: unknown) => void, obj?: unknown): void;
 }
@@ -68,6 +69,10 @@ export class CSInterface {
 
   requestOpenExtension(id: string, params = ''): void {
     this.native.requestOpenExtension(id, params);
+  }
+
+  resizeContent(width: number, height: number): void {
+    this.native.resizeContent?.(width, height);
   }
 
   closeExtension(): void {

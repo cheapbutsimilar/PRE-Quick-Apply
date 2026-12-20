@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavigationProvider, useExecutor, useLibrary, type Tab } from './app/actions';
 import { useHost } from './app/HostProvider';
 import { useAutoUpdateCheck, useUpdater } from './app/useUpdater';
@@ -29,7 +29,12 @@ function GlobalShortcuts({ setTab, toggleQuick, quick }: { setTab: (t: Tab) => v
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      if (host.isPalette && e.key === 'Escape' && !e.repeat && !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) {
+        e.preventDefault();
+        toggleQuick();
+        return;
+      }
       const chord = chordFor(e);
       if (!chord) return;
       const target = e.target instanceof Element ? e.target : null;
@@ -40,7 +45,7 @@ function GlobalShortcuts({ setTab, toggleQuick, quick }: { setTab: (t: Tab) => v
       // Allow uppercase text while entering a query. The empty search doubles as the launcher.
       if (search && /^Shift\+(?:[A-Z0-9]|Space)$/.test(chord) && (target as HTMLInputElement).value) return;
       const tab = /^Ctrl\+[1-4]$/.test(chord) && TAB_KEYS[e.code];
-      if (!toggle && (quick || (!tab && !action))) return;
+      if (!toggle && ((quick && !host.isPalette) || (!tab && !action))) return;
       e.preventDefault();
       if (e.repeat) return;
       if (toggle) toggleQuick();
@@ -52,25 +57,36 @@ function GlobalShortcuts({ setTab, toggleQuick, quick }: { setTab: (t: Tab) => v
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [quick, setTab, toggleQuick, runCommand, applySlot, shortcuts, busy]);
+  }, [host, quick, setTab, toggleQuick, runCommand, applySlot, shortcuts, busy]);
   return null;
 }
 
 function PanelApp() {
   const { host } = useHost();
   const [tab, setTab] = useState<Tab>('search');
-  const [quick, setQuick] = useState(false);
+  const [quick, setQuick] = useState(host.isPalette || host.kind === 'uxp');
   const [focusSignal, setFocusSignal] = useState(0);
   const updater = useUpdater();
   useAutoUpdateCheck(updater.check);
 
-  const toggleQuick = useCallback(() => setQuick((q) => !q), []);
-  const nav = useMemo(() => ({ setTab, openPalette: () => setQuick(true) }), []);
+  const showTab = useCallback((next: Tab) => {
+    setTab(next);
+    setQuick(host.isPalette && next === 'search');
+  }, [host]);
+  const toggleQuick = useCallback(() => {
+    if (host.isPalette && quick) host.close?.();
+    else setQuick((q) => !q);
+  }, [host, quick]);
+  const nav = useMemo(() => ({ setTab: showTab, openPalette: () => setQuick(true) }), [showTab]);
 
-  // A Premiere menu binding activates this panel without sending the chord to CEP.
+  useLayoutEffect(() => {
+    host.resizeWindow?.(quick);
+  }, [host, quick]);
+
+  // The host can reactivate an existing tools view without forwarding the chord.
   // On keyboard re-entry restore search. Let a pointer activation finish its click.
   useEffect(() => {
-    if (host.kind === 'mock') return;
+    if (host.kind === 'mock' || (host.isPalette && quick)) return;
     let timer: number;
     let pointerDown = false;
     const cancel = () => window.clearTimeout(timer);
@@ -99,28 +115,24 @@ function PanelApp() {
       window.removeEventListener('pointercancel', finishClick, true);
       window.removeEventListener('blur', cancel);
     };
-  }, [host, tab]);
+  }, [host, tab, quick]);
 
   return (
     <NavigationProvider value={nav}>
-      <GlobalShortcuts setTab={setTab} toggleQuick={toggleQuick} quick={quick} />
+      <GlobalShortcuts setTab={showTab} toggleQuick={toggleQuick} quick={quick} />
       {quick ? (
-        // Quick Apply mode: just the palette — no header, tabs or status.
-        <motion.div role="dialog" aria-modal="true" aria-label="Quick apply" className="h-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={ease.fast}>
+        <div role="dialog" aria-modal={!host.isPalette} aria-label="Quick apply" className="h-full">
           <CommandPalette
-            variant="modal"
+            variant={host.isPalette ? 'window' : 'modal'}
             focusSignal={focusSignal}
-            onClose={() => setQuick(false)}
-            onOpenSettings={() => {
-              setQuick(false);
-              setTab('settings');
-            }}
+            onClose={host.isPalette ? host.close : () => setQuick(false)}
+            onOpenSettings={() => showTab('settings')}
           />
-        </motion.div>
+        </div>
       ) : (
         <div className="flex h-full min-h-0 flex-col bg-ui-bg">
           <Header />
-          <TabBar tab={tab} onChange={setTab} />
+          <TabBar tab={tab} onChange={showTab} />
           <UpdateBanner updater={updater} />
           <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <AnimatePresence mode="wait" initial={false}>
@@ -141,18 +153,6 @@ function PanelApp() {
           </main>
         </div>
       )}
-    </NavigationProvider>
-  );
-}
-
-/** Standalone browser preview (?palette). */
-function PaletteWindow() {
-  const nav = useMemo(() => ({ setTab: () => undefined, openPalette: () => undefined }), []);
-  return (
-    <NavigationProvider value={nav}>
-      <div className="h-full border border-ui-line">
-        <CommandPalette variant="window" />
-      </div>
     </NavigationProvider>
   );
 }
@@ -184,7 +184,7 @@ function DevShell({ children }: { children: ReactNode }) {
 export default function App() {
   const { host } = useHost();
   const settings = useStore(settingsStore);
-  const content = host.isPalette ? <PaletteWindow /> : <PanelApp />;
+  const content = <PanelApp />;
   return (
     <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
       <div className="relative h-full">{host.kind === 'mock' && !host.isPalette ? <DevShell>{content}</DevShell> : content}</div>

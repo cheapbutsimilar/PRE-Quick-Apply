@@ -65,8 +65,9 @@ export function ShortcutHelp({ className }: { className?: string }) {
         </li>
       </ol>
       <p className="text-[11px] text-ui-muted">
-        Premiere controls text editing and panel activation. If the command is missing or only toggles visibility, focus the panel first.
-        Use <Kbd keys={key} /> or <Kbd keys="Ctrl+K" /> inside the panel.
+        {host.kind === 'uxp'
+          ? 'UXP uses a panel. Install CEP for a standalone search window.'
+          : 'The shortcut opens search directly, even when closed. If Premiere omits this command, use Window › Extensions › PRE Quick Apply.'}
       </p>
     </div>
   );

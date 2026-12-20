@@ -55,10 +55,23 @@ describe('CEP bridge', () => {
     const host = createCepAdapter();
     expect(host.kind).toBe('cep');
     expect(host.label).toBe('Premiere 25.1.0');
-    expect(host.isPalette).toBe(false);
+    expect(host.isPalette).toBe(true);
     const ctx = await host.call<HostContext>('getContext');
     expect(ctx.sequence?.name).toBe('SQ010_edit_v12');
     expect(scripts[scripts.length - 1]).toMatch(/^PQA\.dispatch\("getContext", "\{\}"\)$/);
+  });
+
+  it('sizes and closes the native modeless window without requesting a second extension', () => {
+    installFakeCep();
+    const calls: unknown[] = [];
+    window.__adobe_cep__!.resizeContent = (width, height) => calls.push([width, height]);
+    window.__adobe_cep__!.closeExtension = () => calls.push('close');
+    window.__adobe_cep__!.requestOpenExtension = () => calls.push('open');
+    const host = createCepAdapter();
+    host.resizeWindow!(true);
+    host.resizeWindow!(false);
+    host.close!();
+    expect(calls).toEqual([[400, 194], [420, 500], 'close']);
   });
 
   it('surfaces host errors as HostError with code', async () => {

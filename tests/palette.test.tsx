@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { HostProvider } from '../src/app/HostProvider';
 import { createMockAdapter, resetMockProject } from '../src/lib/host/mockAdapter';
@@ -197,10 +197,52 @@ describe('command palette (UI)', () => {
     expect(clip.component('AE.ADBE Opacity')!.param('Blend Mode')).toBe(23);
   });
 
-  it('refocuses search on native menu activation and leaves pointer visits on the current tab', async () => {
-    const host = { ...createMockAdapter({ latency: 0 }), kind: 'cep' as const };
+  function renderWindow() {
+    const close = vi.fn();
+    const resizeWindow = vi.fn();
+    const host = { ...createMockAdapter({ latency: 0, palette: true }), kind: 'cep' as const, close, resizeWindow };
     render(<HostProvider host={host}><App /></HostProvider>);
-    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    return { close, resizeWindow };
+  }
+
+  it('opens straight into focused search and dismisses the native window on Esc or the shortcut', () => {
+    const { close, resizeWindow } = renderWindow();
+    const input = screen.getByRole('combobox');
+    expect(document.activeElement).toBe(input);
+    expect(resizeWindow).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('tablist')).toBeNull();
+    fireEvent.keyDown(input, { key: 'C', shiftKey: true, code: 'KeyC' });
+    expect(close).toHaveBeenCalledTimes(1);
+    fireEvent.change(input, { target: { value: 'blur' } });
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(close).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps failed applies open and honors the close preference after successful applies', async () => {
+    const demo = resetMockProject();
+    const { close } = renderWindow();
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'g b' } });
+    const apply = () => act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    demo.sim.clearSelection();
+    act(() => updateSettings({ fallbackPlayhead: false }));
+    await apply();
+    expect(close).not.toHaveBeenCalled();
+    demo.sim.sequence!.vTracks[1].items[0].setSelected(true);
+    act(() => updateSettings({ closePaletteOnApply: false }));
+    await apply();
+    expect(close).not.toHaveBeenCalled();
+    act(() => updateSettings({ closePaletteOnApply: true }));
+    await apply();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('refocuses search on native menu activation and leaves pointer visits on the current tab', async () => {
+    const { resizeWindow, close } = renderWindow();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(resizeWindow).toHaveBeenLastCalledWith(false);
     const field = await screen.findByLabelText('Adjustment layer item name');
     fireEvent.focus(window);
     fireEvent.pointerDown(field);
@@ -210,5 +252,7 @@ describe('command palette (UI)', () => {
     fireEvent.focus(window);
     const search = await screen.findByRole('combobox');
     await waitFor(() => expect(document.activeElement).toBe(search));
+    expect(resizeWindow).toHaveBeenLastCalledWith(true);
+    expect(close).not.toHaveBeenCalled();
   });
 });

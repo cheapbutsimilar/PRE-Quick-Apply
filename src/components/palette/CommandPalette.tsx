@@ -1,7 +1,6 @@
 import { Keyboard, Search, Settings2, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useExecutor, type ExecuteOptions } from '../../app/actions';
-import { useHost } from '../../app/HostProvider';
 import { useCatalog } from '../../app/useCatalog';
 import { FILTERS, matchesFilter, type CatalogFilter, type CatalogItem } from '../../lib/catalog';
 import { search, type SearchResult } from '../../lib/search/fuzzy';
@@ -18,7 +17,7 @@ export interface CommandPaletteProps {
   /**
    * docked — Search tab inside the panel (filter row, compact footer)
    * modal  — Quick Apply that replaces the whole panel
-   * window — standalone browser preview
+   * window — modeless CEP search and browser preview
    */
   variant: 'docked' | 'modal' | 'window';
   onClose?: () => void;
@@ -33,7 +32,6 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
   const favorites = useStore(favoritesStore);
   const recents = useStore(recentsStore);
   const settings = useStore(settingsStore);
-  const { host } = useHost();
   const { execute } = useExecutor();
 
   const [query, setQuery] = useState('');
@@ -93,7 +91,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
   // Floating window: every time it is brought up (shortcut / menu), focus + select the query.
   useEffect(() => {
     if (variant !== 'window') return;
-    const onFocus = () => focusInput(true);
+    const onFocus = () => { if (!document.hidden) focusInput(true); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     return () => {
@@ -115,22 +113,18 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
         const ok = await execute(item, opts);
         if (!ok) return;
         if (variant === 'modal' && item.ref !== 'palette.open' && (item.kind === 'command' || settingsStore.get().closePaletteOnApply)) onClose?.();
-        if (variant === 'window' && settingsStore.get().closePaletteOnApply && item.kind !== 'command') host.close?.();
+        const navigating = item.kind === 'command' && (item.ref === 'palette.open' || item.ref?.startsWith('nav.'));
+        if (variant === 'window' && !navigating && settingsStore.get().closePaletteOnApply) onClose?.();
       } finally {
         setRunning(null);
       }
     },
-    [execute, running, variant, onClose, host],
+    [execute, running, variant, onClose],
   );
 
   const setFilterAndReset = (f: CatalogFilter) => {
     setFilter(f);
     setActive(0);
-  };
-
-  const close = () => {
-    if (onClose) onClose();
-    else if (variant === 'window') host.close?.();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -162,10 +156,11 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
       e.preventDefault();
       e.stopPropagation();
       if (help) setHelp(false);
+      else if (variant === 'window') onClose?.();
       else if (query) {
         setQuery('');
         setActive(0);
-      } else close();
+      } else onClose?.();
     }
   };
 
@@ -184,12 +179,12 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
               {filterLabel}
             </button>
           )}
-          {(onOpenSettings || host.openPanel) && (
+          {onOpenSettings && (
             <button
               type="button"
               aria-label="Settings"
               title="Settings"
-              onClick={() => (onOpenSettings ? onOpenSettings() : host.openPanel?.())}
+              onClick={onOpenSettings}
               className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-ui-muted hover:bg-ui-hover hover:text-ui-text"
             >
               <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -279,7 +274,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
       )}
 
       {/* ── one-line footer ── */}
-      <div className="flex h-6 shrink-0 items-center gap-3 whitespace-nowrap border-t border-ui-line px-2.5 text-[11px] text-ui-muted">
+      <div className="flex h-6 shrink-0 items-center gap-2 whitespace-nowrap min-[370px]:gap-3 border-t border-ui-line px-2.5 text-[11px] text-ui-muted">
         <span className="flex items-center gap-1">
           {current?.kind === 'command' ? 'Run' : 'Apply'} <Kbd keys="Enter" />
         </span>
@@ -295,7 +290,7 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
         <button type="button" onClick={() => setHelp((h) => !h)} aria-expanded={help} className={cn('flex items-center gap-1 hover:text-ui-text', help && 'text-ui-text')}>
           <Keyboard className="h-3 w-3" strokeWidth={1.75} /> Keyboard Shortcut
         </button>
-        <span className="ml-auto truncate">{itemRows.length} items</span>
+        <span className="ml-auto hidden shrink-0 min-[370px]:inline">{itemRows.length} items</span>
       </div>
     </div>
   );
@@ -335,7 +330,7 @@ function SearchInput({
       aria-expanded="true"
       aria-controls={listId}
       aria-label="Search effects and commands"
-      placeholder={big ? 'Search effects, transitions, presets, commands' : 'Search effects…  (g b, w s, ㄷㅈㅂ)'}
+      placeholder={big ? 'Search effects, presets, commands…' : 'Search effects…  (g b, w s, ㄷㅈㅂ)'}
       className={cn('min-w-0 flex-1 bg-transparent text-ui-text outline-none placeholder:text-ui-faint', big ? 'text-[14px]' : 'text-[12px]')}
     />
   );

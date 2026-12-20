@@ -180,13 +180,16 @@ describe('Windows installer (installer/pre-quick-apply.nsi)', () => {
 });
 
 describe('extension menus', () => {
-  it('ships one CEP panel with Node for the updater, and one matching UXP panel', () => {
+  it('ships one compact modeless CEP window with Node for the updater, and one matching UXP panel', () => {
     const xml = new DOMParser().parseFromString(read('CSXS/manifest.xml'), 'application/xml');
     expect(xml.querySelectorAll('ExtensionList > Extension')).toHaveLength(1);
     expect(xml.querySelectorAll('DispatchInfoList > Extension')).toHaveLength(1);
     expect(xml.querySelector('ExtensionList > Extension')?.getAttribute('Id')).toBe('com.prequickapply.panel.main');
     expect([...xml.querySelectorAll('Menu')].map((node) => node.textContent)).toEqual(['PRE Quick Apply']);
-    expect(xml.querySelector('Type')?.textContent).toBe('Panel');
+    expect(xml.querySelector('Type')?.textContent).toBe('Modeless');
+    expect(xml.querySelector('Size > Width')?.textContent).toBe('400');
+    expect(xml.querySelector('Size > Height')?.textContent).toBe('194');
+    expect(xml.querySelector('StartOn')).toBeNull();
     expect(xml.querySelector('CEFCommandLine')?.textContent).toContain('--enable-nodejs');
     expect(read('.debug')).not.toContain('.palette');
     const { entrypoints } = JSON.parse(read('uxp/manifest.json'));
