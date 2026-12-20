@@ -5,7 +5,7 @@
 [![CI](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml)
 [![Release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)
 
-> **Windows: [download the 1-click installer](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)** (`PRE-Quick-Apply_<version>_setup.exe`), run it, restart Premiere Pro. No registry edits, no admin rights. The panel then keeps itself up to date.
+> **Windows: [download the 1-click installer](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)** (`PRE-Quick-Apply_<version>_setup.exe`), run it, restart Premiere Pro. No manual registry edits or admin rights required. The panel then keeps itself up to date.
 
 Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interface is a restrained, native-feeling dark NLE UI: graphite surfaces, 1px hairlines, monochrome icons and a single selection blue.
 
@@ -38,7 +38,7 @@ Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interfac
 
 ### A · Quick Search & Apply
 
-- **One shortcut, one small window.** In CEP, [bind Shift+C in Premiere](#from-the-timeline-or-program-monitor) and leave the extension closed. The shortcut opens a 400 × 194 modeless search window over Premiere. You can also open it from **Window ▸ Extensions ▸ PRE Quick Apply**. Start typing immediately. Enter applies the result and closes the window on success. Esc dismisses it even with a query. Disable **Close palette after apply** to keep searching.
+- **One shortcut, one small window.** In the Windows CEP build, [press Shift+C](#from-the-timeline-or-program-monitor) with the search window closed. The shortcut opens a 400 × 194 modeless search window over Premiere. You can also open it from **Window ▸ Extensions ▸ PRE Quick Apply**. Start typing immediately. Enter applies the result and closes the window on success. Esc dismisses it even with a query. Disable **Close palette after apply** to keep searching.
 - **Tools on demand.** The gear opens Settings in the same window. Settings, VFX Check and Presets expand it to 420 × 500. Choose Search or press Esc outside a field to return to compact search. The experimental UXP build opens in search mode inside a host-managed panel.
 - **Distraction-free Quick Apply.** Compact mode hides the header, tabs and status. You get one auto-focused search field (plus a small settings button), dense one-line rows (`[icon] Effect Name ……… Video Effects > Blur & Sharpen`) with a solid blue bar and an `Apply ↵` badge on the active row, and a one-line footer: `Apply Enter · Close Esc · Keyboard Shortcut`.
 - **Keyboard first.** Use `↑ ↓` to move, `Enter` to apply, `Alt+Enter` / `Shift+Enter` to place a transition at the start / on both edges, `Tab` to cycle filters, `Ctrl+D` to favorite and `Esc` to clear or close.
@@ -78,6 +78,7 @@ Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interfac
 
 | Where | Keys | Action |
 |---|---|---|
+| Windows CEP, Premiere focused | `Shift+C` (default) | Open search from the Timeline or Program Monitor |
 | Panel | `Shift+C` (default) or `Ctrl+K` | Toggle Quick Apply and focus search on open |
 | | `Ctrl+1 … 4` | Search · VFX Check · Presets · Settings |
 | | `Alt+D` / `Alt+B` / `Alt+H` / `Alt+R` | Difference check / toggle blend / high-contrast / restore |
@@ -97,15 +98,14 @@ Shortcuts ignore settings inputs, preset names and IME composition. Once a searc
 
 ### From the Timeline or Program Monitor
 
-**One-time Premiere setup is required.** CEP's `registerKeyEventsInterest` only works with panel focus. Neither build installs an OS keyboard hook or modifies your Premiere keyboard layout. Premiere handles text/title editing, key conflicts and whether the menu command can be assigned.
+**Windows CEP** — Install a build containing `QuickApplyHotkey-<version>.exe` and fully restart Premiere Pro. Click the Timeline or Program Monitor, press **Shift+C**, type `g b` and press Enter. The compact search window closes after applying Gaussian Blur. Press the shortcut again to start a new search. No Premiere menu assignment is needed.
 
-1. Open **Edit ▸ Keyboard Shortcuts** on Windows or **Premiere Pro ▸ Keyboard Shortcuts** on macOS.
-2. Find **PRE Quick Apply** under **Application ▸ Window ▸ Extensions** (UXP builds may use **Plugins**). **Keyboard Shortcut** in the search footer copies the exact menu name via its copy button.
-3. Assign **Shift+C** or your chosen Quick Apply key. Check for conflicts and save the keyboard layout. Repeat this step after rebinding or resetting the panel shortcut.
+- Open **Window ▸ Extensions ▸ PRE Quick Apply** if the shortcut does not respond. This also retries starting the launcher. Click the gear and look under **Shortcut Settings** for **Ready**, the active key and the **Enable in Premiere on Windows** switch. Rebinding and resetting update the Windows shortcut immediately.
+- Premiere still receives the key. Remove any conflicting assignment in **Edit ▸ Keyboard Shortcuts**, including an earlier assignment to the extension, or choose another key such as **F8**. The launcher skips visible text carets, common edit controls, accessible text fields and dialogs. Premiere can draw titles without exposing an editing state to Windows. Use a non-printing key or turn off the switch if typing triggers search.
+- The one visible menu entry opens a modeless window. A menu-less CEP `Custom` extension starts a .NET Framework 4.8 helper on Windows. Only while Adobe Premiere Pro is in front does the helper check the configured key and modifiers. It sends only `ready` and `open` over a private pipe, installs no system keyboard hook, and exits when the launcher stops. It does not change Premiere's keyboard layout. The two CEP contexts share just the selected shortcut (or `null` when disabled) via `PRE Quick Apply/hotkey.json` in the CEP user data folder.
+- If Windows blocks the helper or the extension cannot start it, the menu and in-window shortcuts remain available. Check the status in Shortcut Settings and reinstall the complete Windows CEP package with Premiere closed.
 
-After upgrading from the docked CEP build, restart Premiere to reload the window type. With the window closed, press the assigned key over the Timeline, type `g b` and press Enter. The window closes after applying Gaussian Blur. Repeat to open a fresh search.
-
-Premiere must expose the extension command to bind it while closed. If your build omits it, use the Extensions menu. The in-window shortcut setting alone cannot start a closed extension. If Premiere intercepts text input in a title, choose a non-printing key such as F8.
+**macOS CEP and UXP** — Premiere must expose the command to use a shortcut from outside the extension. In **Keyboard Shortcuts**, look for **PRE Quick Apply** under **Window ▸ Extensions** (or **Plugins** for UXP). Assign the key in Premiere and update it there after rebinding in the extension. If the command is absent, open it from the menu. CEP's `registerKeyEventsInterest` applies only when the extension has focus. UXP uses a panel.
 
 ---
 
@@ -142,7 +142,7 @@ The UI is built for CEP's Chromium: the bundle targets `chrome88` (CEP 11) and u
 
 1. Open the [latest release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest) and download **`PRE-Quick-Apply_<version>_setup.exe`**.
 2. Run it. It is a per-user installer, so there is no UAC prompt.
-3. Restart Premiere Pro, then open **Window ▸ Extensions ▸ PRE Quick Apply**.
+3. Restart Premiere Pro, focus the Timeline and press **Shift+C**. You can also open **Window ▸ Extensions ▸ PRE Quick Apply**.
 
 What the installer does:
 
@@ -180,11 +180,13 @@ When a newer version exists, a one-line strip appears under the tabs: `v1.3.0 av
 | UXP / CEP without Node | Opens the download page in your browser. |
 | Browser dev mode (`npm run dev`) | Simulated: a fake next-minor release with fake progress, so you can preview the UI. Nothing is downloaded. |
 
-**Reload panel** also drops the old ExtendScript host, so the new `jsx/host.jsx` loads. Restart Premiere after upgrading from the two-entry version so it refreshes the Extensions menu. In-panel installation requires a matching SHA-256 checksum. If it is missing, use the GitHub release page for a manual download. In-panel downloads need Node in CEP; the manifest enables it with `--enable-nodejs`.
+**Reload panel** also drops the old ExtendScript host, so the new `jsx/host.jsx` loads. Restart Premiere after updating to reload the manifest and the Windows background launcher. In-panel installation requires a matching SHA-256 checksum. If it is missing, use the GitHub release page for a manual download. In-panel downloads need Node in CEP; the manifest enables it with `--enable-nodejs`.
 
 ---
 
 ## Quick start
+
+Use Node.js 22. Install the .NET SDK 8 to build and test the Windows shortcut helper, including when cross-compiling from Linux or macOS. The first build restores the .NET Framework 4.8 reference assemblies from NuGet. A local CEP build without `dotnet` warns and supports menu activation only. CI and release packaging require the helper. Windows users running the installer only need .NET Framework 4.8.
 
 ```bash
 npm install
@@ -201,10 +203,11 @@ Scripts:
 | Script | What it does |
 |---|---|
 | `npm run dev` | Vite dev server with the mocked Premiere DOM |
-| `npm run build` | Type-check and build the CEP extension into `dist/` (manifest, `jsx/`, `.debug` included) |
+| `npm run build` | Type-check and build the CEP extension into `dist/` (manifest, `jsx/`, `.debug` and Windows shortcut helper) |
 | `npm run build:uxp` | Build the experimental UXP plug-in into `dist-uxp/` |
 | `npm run watch` | Rebuild `dist/` on change (pair it with `npm run link`) |
 | `npm test` | Vitest suite |
+| `dotnet run --project tests/native -c Release` | Test the Windows foreground and shortcut state logic |
 | `npm run check` | Typecheck + tests + build |
 | `npm run debug:enable` / `debug:disable` | Toggle CEP `PlayerDebugMode` (macOS / Windows) |
 | `npm run link` / `unlink` | Symlink `dist/` into the user CEP extensions folder (`-- --copy`, `-- --dev`) |
@@ -347,7 +350,8 @@ flowchart LR
 
 ```
 PRE-Quick-Apply/
-├─ CSXS/manifest.xml          CEP manifest: one modeless window (CSXS 11, PPRO 22+)
+├─ CSXS/manifest.xml          One modeless menu entry and a hidden launcher (CSXS 11, PPRO 22+)
+├─ native/windows/           .NET Framework helper for the Premiere foreground shortcut
 ├─ jsx/host.jsx               ExtendScript host (ES3): apply, presets, difference checker, JSON
 ├─ uxp/manifest.json, icons/  UXP plug-in manifest (experimental)
 ├─ .debug                     Remote-debug port 8088
@@ -421,6 +425,7 @@ npm test
 | `catalog.test.ts` | Unique ids and matchNames, coverage, merging of installed lists |
 | `stores.test.ts` | Shortcut persistence and migration, sanitising, recents, frecency |
 | `cep-bridge.test.ts` | A fake `window.__adobe_cep__` evaluates the exact `PQA.dispatch(...)` script text: escaping, error codes, Windows/macOS key registration |
+| `windows-hotkey.test.ts` | Closed-window launch, CEP activation, rebind, disable, restart, cleanup and error reporting |
 | `uxp-bridge.test.ts` | V2 selection, localized blend parameter, toggle and restore |
 | `update-version.test.ts` | SemVer parsing and precedence, including prerelease ordering |
 | `update.test.tsx` | GitHub release parsing, `latest.json` checksums, the 12 h rate limit, dismissal, error and dedupe handling, install phases, plus the banner end to end in mock mode (auto-check, Update → Reload) |
@@ -430,12 +435,12 @@ npm test
 
 **Premiere smoke test on Windows and macOS** (use a duplicate sequence)
 
-- Restart Premiere and confirm a single menu entry. Bind Quick Apply and test from the Timeline and Program Monitor, starting with the window closed and again after applying an effect. Check the title editor, Korean IME and another app for unwanted activation.
-- Rebind, reload and reset a shortcut. Update the native binding separately. Check focus, Enter, Esc, VFX actions and a populated slot.
+- Restart Premiere and confirm a single menu entry. On Windows CEP test Shift+C without opening the menu first. On macOS assign the command if available. Test from the Timeline and Program Monitor, starting with the window closed and again after applying an effect. Check the title editor, Korean IME and another app for unwanted activation.
+- Rebind, reload and reset a shortcut. On Windows CEP verify that the old key stops working, the switch disables the helper and a Premiere restart preserves that setting. Check focus, Enter, Esc, VFX actions and a populated slot.
 - In English and localized Premiere, sync effects, apply Gaussian Blur, then run Difference on V2. Check Undo, toggle, wipe, restore, existing Crop and a busy destination. Verify V1 stays intact.
 - Check the update banner, dismissal, manual retry and reload on a test installation.
 
-**CI** (`.github/workflows/ci.yml`) runs `npm ci`, `tsc -b`, `npm test`, `npm run build` and `npm run build:uxp` on every push and pull request, and uploads `dist/` as an artifact.
+**CI** (`.github/workflows/ci.yml`) runs `npm ci`, `tsc -b`, `npm test`, the native shortcut tests, `npm run build` and `npm run build:uxp` on every push and pull request, and uploads `dist/` as an artifact.
 
 ---
 
@@ -472,6 +477,7 @@ npm run build && npm run build:uxp && npm run release:package
 
 | Symptom | Fix |
 |---|---|
+| Shift+C does nothing on Windows | Fully restart Premiere, open the extension from the menu, and check **Shortcut Settings**. Confirm the switch is on, the status is **Ready** and the installed CEP folder contains the helper. Test F8 if Shift+C conflicts. |
 | The panel isn't listed under Window ▸ Extensions | Run `npm run debug:enable`, restart Premiere, and check that the link exists (`npm run link`). |
 | The panel is blank | Run `npm run build` first. Inspect http://localhost:8088 for errors. |
 | "ExtendScript error — jsx/host.jsx did not respond" | Reload the panel. Check the Events panel for the ExtendScript error. |

@@ -11,3 +11,7 @@ Thumbs.db
 *.tsbuildinfo
 .vite/
 .cep-dev/
+native/windows/bin/
+native/windows/obj/
+tests/native/bin/
+tests/native/obj/

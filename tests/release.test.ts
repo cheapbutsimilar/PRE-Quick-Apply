@@ -182,14 +182,23 @@ describe('Windows installer (installer/pre-quick-apply.nsi)', () => {
 describe('extension menus', () => {
   it('ships one compact modeless CEP window with Node for the updater, and one matching UXP panel', () => {
     const xml = new DOMParser().parseFromString(read('CSXS/manifest.xml'), 'application/xml');
-    expect(xml.querySelectorAll('ExtensionList > Extension')).toHaveLength(1);
-    expect(xml.querySelectorAll('DispatchInfoList > Extension')).toHaveLength(1);
+    const ids = ['com.prequickapply.panel.main', 'com.prequickapply.panel.launcher'];
+    for (const list of ['ExtensionList', 'DispatchInfoList']) {
+      expect(Array.from(xml.querySelectorAll(`${list} > Extension`), (el) => el.getAttribute('Id'))).toEqual(ids);
+    }
     expect(xml.querySelector('ExtensionList > Extension')?.getAttribute('Id')).toBe('com.prequickapply.panel.main');
     expect([...xml.querySelectorAll('Menu')].map((node) => node.textContent)).toEqual(['PRE Quick Apply']);
     expect(xml.querySelector('Type')?.textContent).toBe('Modeless');
     expect(xml.querySelector('Size > Width')?.textContent).toBe('400');
     expect(xml.querySelector('Size > Height')?.textContent).toBe('194');
-    expect(xml.querySelector('StartOn')).toBeNull();
+    const [main, launcher] = xml.querySelectorAll('DispatchInfoList > Extension');
+    expect(main.querySelector('StartOn')).toBeNull();
+    expect(launcher.querySelector('Type')?.textContent).toBe('Custom');
+    expect(launcher.querySelector('AutoVisible')?.textContent).toBe('false');
+    expect(launcher.querySelector('Menu, ScriptPath')).toBeNull();
+    expect(launcher.querySelector('StartOn')?.textContent).toContain('com.adobe.csxs.events.ApplicationActivate');
+    expect(launcher.querySelector('StartOn')?.textContent).toContain('com.prequickapply.hotkey.sync');
+    expect(launcher.querySelector('CEFCommandLine')?.textContent).toContain('--enable-nodejs');
     expect(xml.querySelector('CEFCommandLine')?.textContent).toContain('--enable-nodejs');
     expect(read('.debug')).not.toContain('.palette');
     const { entrypoints } = JSON.parse(read('uxp/manifest.json'));

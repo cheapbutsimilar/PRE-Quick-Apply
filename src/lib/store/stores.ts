@@ -77,6 +77,7 @@ export function clearSlot(index: number): void {
 
 export interface Settings {
   shortcuts: Shortcuts;
+  windowsHotkey: boolean;
   /** Opacity ▸ Blend Mode popup value for "Difference" (ExtendScript enum index). */
   blendDifference: number;
   blendNormal: number;
@@ -95,6 +96,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   shortcuts: defaultShortcuts,
+  windowsHotkey: true,
   blendDifference: 23,
   blendNormal: 0,
   contrastLevel: 'medium',

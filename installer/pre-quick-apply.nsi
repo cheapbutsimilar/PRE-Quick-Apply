@@ -56,7 +56,7 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_TITLE "${APP_NAME} is installed"
-!define MUI_FINISHPAGE_TEXT "Restart Premiere Pro (or reload the panel), then open:$\r$\n$\r$\n    Window > Extensions > PRE Quick Apply"
+!define MUI_FINISHPAGE_TEXT "Restart Premiere Pro and press Shift+C in the Timeline. You can also open$\r$\n$\r$\n    Window > Extensions > PRE Quick Apply"
 !define MUI_FINISHPAGE_LINK "Release notes"
 !define MUI_FINISHPAGE_LINK_LOCATION "${REPO_URL}/releases"
 

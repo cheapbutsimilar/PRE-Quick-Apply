@@ -8,6 +8,10 @@ const macCodes = [
   29, 18, 19, 20, 21, 23, 22, 26, 28, 25, 49, 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
 ];
 
+export function windowsKeyCode(key: string): number {
+  return key === 'Space' ? 32 : key.length === 1 ? key.charCodeAt(0) : 111 + Number(key.slice(1));
+}
+
 export function cepKeys(bindings: Shortcuts, capturing = false, mac = isMac()): KeyInterest[] {
   const navigation = mac ? [126, 125, 36, 76, 53, 48, 116, 121] : [38, 40, 13, 27, 9, 33, 34];
   const list: KeyInterest[] = navigation.flatMap((keyCode) => [{ keyCode }, { keyCode, shiftKey: true }, { keyCode, altKey: true }]);
@@ -22,7 +26,7 @@ export function cepKeys(bindings: Shortcuts, capturing = false, mac = isMac()): 
   for (const chord of chords) {
     const parts = chord.split('+');
     const key = parts.pop()!;
-    const keyCode = mac ? macCodes[keys.indexOf(key)] : key === 'Space' ? 32 : key.length === 1 ? key.charCodeAt(0) : 111 + Number(key.slice(1));
+    const keyCode = mac ? macCodes[keys.indexOf(key)] : windowsKeyCode(key);
     const primary = parts.includes('Ctrl');
     list.push({ keyCode, ctrlKey: !mac && primary, metaKey: mac && primary, shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt') });
   }
