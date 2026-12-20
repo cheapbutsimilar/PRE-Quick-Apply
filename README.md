@@ -38,7 +38,8 @@ Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interfac
 
 ### A · Quick Search & Apply
 
-- **One Premiere menu item.** Open **Window ▸ Extensions ▸ PRE Quick Apply**. Both CEP and UXP use one panel with a Search tab and a compact Quick Apply mode. Press `Shift+C` in the panel to open the palette and focus the input. After a successful apply, you return to your previous tab unless you turn off **Close palette after apply**.
+- **One shortcut, one small window.** In CEP, [bind Shift+C in Premiere](#from-the-timeline-or-program-monitor) and leave the extension closed. The shortcut opens a 400 × 194 modeless search window over Premiere. You can also open it from **Window ▸ Extensions ▸ PRE Quick Apply**. Start typing immediately. Enter applies the result and closes the window on success. Esc dismisses it even with a query. Disable **Close palette after apply** to keep searching.
+- **Tools on demand.** The gear opens Settings in the same window. Settings, VFX Check and Presets expand it to 420 × 500. Choose Search or press Esc outside a field to return to compact search. The experimental UXP build opens in search mode inside a host-managed panel.
 - **Distraction-free Quick Apply.** Compact mode hides the header, tabs and status. You get one auto-focused search field (plus a small settings button), dense one-line rows (`[icon] Effect Name ……… Video Effects > Blur & Sharpen`) with a solid blue bar and an `Apply ↵` badge on the active row, and a one-line footer: `Apply Enter · Close Esc · Keyboard Shortcut`.
 - **Keyboard first.** Use `↑ ↓` to move, `Enter` to apply, `Alt+Enter` / `Shift+Enter` to place a transition at the start / on both edges, `Tab` to cycle filters, `Ctrl+D` to favorite and `Esc` to clear or close.
 - **Smart fuzzy search** (`src/lib/search/fuzzy.ts`):
@@ -86,13 +87,13 @@ Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interfac
 | | `Alt+Enter` · `Shift+Enter` | Transition at the clip **start** · on **both** edges |
 | | `Ctrl+D` | Toggle favorite |
 | | `Tab` / `Shift+Tab` | Cycle filter: All · Video · Audio · Transitions · Presets · Commands |
-| | `Esc` | Clear the query, then close the palette |
+| | `Esc` | Close the CEP window or leave a tools view |
 
 ### Rebind or reset shortcuts
 
 Under **Settings ▸ Shortcut Settings**, select the shortcut for Quick Apply, one of the four VFX actions, or a preset slot. Press a combination of Ctrl/Command, Alt/Option or Shift with A–Z, 0–9 or Space, or use F1–F12. The recorder uses physical keys, rejects duplicates and reserved editing keys, and cancels on Esc. Use the reset arrow for one action or **Reset all shortcuts**. Changes apply immediately and persist in `pqa:settings` in local storage. The fixed `Ctrl+K` alias stays available.
 
-Shortcuts ignore settings inputs, preset names and IME composition. Once a search has text, Shift plus a printable key types into it. Use Esc to clear the query or `Ctrl+K` to toggle. VFX and preset shortcuts run in the main panel.
+Shortcuts ignore settings inputs, preset names and IME composition. Once a search has text, Shift plus a printable key types into it. VFX and preset shortcuts work while Quick Apply has focus.
 
 ### From the Timeline or Program Monitor
 
@@ -102,7 +103,9 @@ Shortcuts ignore settings inputs, preset names and IME composition. Once a searc
 2. Find **PRE Quick Apply** under **Application ▸ Window ▸ Extensions** (UXP builds may use **Plugins**). **Keyboard Shortcut** in the search footer copies the exact menu name via its copy button.
 3. Assign **Shift+C** or your chosen Quick Apply key. Check for conflicts and save the keyboard layout. Repeat this step after rebinding or resetting the panel shortcut.
 
-When Premiere opens or activates the panel by keyboard, the search field receives focus. If your build omits the command or only shows/hides the panel, open the panel and use its shortcut there. Test the binding in a title field before using it on a project. If Premiere intercepts typing, remove that assignment or choose a non-printing key such as F8.
+After upgrading from the docked CEP build, restart Premiere to reload the window type. With the window closed, press the assigned key over the Timeline, type `g b` and press Enter. The window closes after applying Gaussian Blur. Repeat to open a fresh search.
+
+Premiere must expose the extension command to bind it while closed. If your build omits it, use the Extensions menu. The in-window shortcut setting alone cannot start a closed extension. If Premiere intercepts text input in a title, choose a non-printing key such as F8.
 
 ---
 
@@ -260,7 +263,7 @@ This links `dist/` to:
 
 This is the same folder the installer uses, so a dev link and an installed copy replace each other instead of loading twice. The legacy `com.prequickapply.panel` link is removed.
 
-**3. Open the panel.** Restart Premiere Pro, then open **Window ▸ Extensions ▸ PRE Quick Apply**.
+**3. Open Quick Apply.** Restart Premiere Pro, then open **Window ▸ Extensions ▸ PRE Quick Apply**.
 
 **Debugging.** Chrome DevTools are at http://localhost:8088, as configured in `.debug`. ExtendScript errors are also written to Premiere's Events panel.
 
@@ -344,7 +347,7 @@ flowchart LR
 
 ```
 PRE-Quick-Apply/
-├─ CSXS/manifest.xml          CEP manifest: one dockable panel (CSXS 11, PPRO 22+)
+├─ CSXS/manifest.xml          CEP manifest: one modeless window (CSXS 11, PPRO 22+)
 ├─ jsx/host.jsx               ExtendScript host (ES3): apply, presets, difference checker, JSON
 ├─ uxp/manifest.json, icons/  UXP plug-in manifest (experimental)
 ├─ .debug                     Remote-debug port 8088
@@ -427,7 +430,7 @@ npm test
 
 **Premiere smoke test on Windows and macOS** (use a duplicate sequence)
 
-- Restart Premiere and confirm a single menu entry. Bind Quick Apply and test from the Timeline and Program Monitor, including a second activation after a tab change. Check the title editor, Korean IME and another app for unwanted activation.
+- Restart Premiere and confirm a single menu entry. Bind Quick Apply and test from the Timeline and Program Monitor, starting with the window closed and again after applying an effect. Check the title editor, Korean IME and another app for unwanted activation.
 - Rebind, reload and reset a shortcut. Update the native binding separately. Check focus, Enter, Esc, VFX actions and a populated slot.
 - In English and localized Premiere, sync effects, apply Gaussian Blur, then run Difference on V2. Check Undo, toggle, wipe, restore, existing Crop and a busy destination. Verify V1 stays intact.
 - Check the update banner, dismissal, manual retry and reload on a test installation.

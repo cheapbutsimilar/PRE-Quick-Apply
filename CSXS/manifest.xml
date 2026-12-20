@@ -2,7 +2,7 @@
 <!--
   PRE Quick Apply — CEP manifest
   CSXS 11 runtime = Premiere Pro 2022 (22.x) and newer (2023 / 2024 / 2025 / 2026 ship CEP 11–12).
-  One dockable panel includes Quick Apply, VFX, presets and settings.
+  A single on-demand modeless window opens directly into Quick Apply.
   The enable-nodejs CEF flag gives the panel Node (via window.cep_node) for the 1-click updater (download + run installer).
 -->
 <ExtensionManifest Version="11.0"
@@ -42,20 +42,20 @@
           <AutoVisible>true</AutoVisible>
         </Lifecycle>
         <UI>
-          <Type>Panel</Type>
+          <Type>Modeless</Type>
           <Menu>PRE Quick Apply</Menu>
           <Geometry>
             <Size>
-              <Height>640</Height>
-              <Width>420</Width>
+              <Height>194</Height>
+              <Width>400</Width>
             </Size>
             <MinSize>
-              <Height>320</Height>
+              <Height>144</Height>
               <Width>300</Width>
             </MinSize>
             <MaxSize>
-              <Height>2400</Height>
-              <Width>1600</Width>
+              <Height>800</Height>
+              <Width>720</Width>
             </MaxSize>
           </Geometry>
         </UI>

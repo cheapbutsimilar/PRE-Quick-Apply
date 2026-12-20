@@ -33,7 +33,12 @@ export function createCepAdapter(): HostAdapter {
   return {
     kind: 'cep',
     label: env ? `Premiere ${env.appVersion}` : 'Premiere',
-    isPalette: false,
+    isPalette: true,
+    close: () => cs.closeExtension(),
+    resizeWindow(compact) {
+      if (compact) cs.resizeContent(400, 194);
+      else cs.resizeContent(420, 500);
+    },
     registerShortcuts(bindings, capturing) {
       try {
         cs.registerKeyEventsInterest(cepKeys(bindings, capturing));
