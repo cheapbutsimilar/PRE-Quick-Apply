@@ -3,20 +3,79 @@
 **Raycast-style effect search & quick apply for Adobe Premiere Pro — plus a 1-click VFX Difference Checker (VFX 검수 원클릭 매크로).**
 
 [![CI](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml)
-[![Release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)
+[![Release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml)
+
+<p align="center">
+  <img src="docs/assets/quick-apply-demo.gif" width="100%" alt="PRE Quick Apply demo: shortcut opens the command palette over the Premiere timeline, typing blur or lumetri narrows the list, Enter applies the effect to the selected clip" />
+</p>
+<p align="center"><sub>Shortcut (rebound to <code>Ctrl+Space</code> here — <code>Ctrl+K</code> always works) → type <code>blur</code> or <code>lumetri</code> → <code>Enter</code>. The palette closes and the effect lands on the selected clip.</sub></p>
 
 > **Windows: [download the 1-click installer](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)** (`PRE-Quick-Apply_<version>_setup.exe`), run it, restart Premiere Pro. No manual registry edits or admin rights required. The panel then keeps itself up to date.
 
-Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interface is a restrained, native-feeling dark NLE UI: graphite surfaces, 1px hairlines, monochrome icons and a single selection blue.
+---
 
-<p align="center"><img src="docs/palette.png" width="560" alt="Quick Apply search: 'g b' → Gaussian Blur" /></p>
+## Why PRE Quick Apply
 
-![Docked panel next to the browser dev-mode mock of Premiere: difference check active, high-contrast inspection on V3](docs/overview.png)
+- **One shortcut, one small window.** Press the hotkey over the Timeline or Program Monitor and start typing. The 400 × 194 palette appears over Premiere instead of behind a stack of menus, and closes the moment the effect is applied.
+- **Fuzzy search that speaks editor.** `g b` → Gaussian Blur, `ws` → Warp Stabilizer, `ㄷㅈㅂ` → Cross Dissolve. Word prefixes, compact acronyms, typos, keyword aliases and Korean 초성 all work — over 128 video effects, 51 audio effects, 46 video transitions and 3 audio transitions, plus your presets and panel commands.
+- **Preset slots 1–9.** Capture a clip's whole effect stack, parameter values included, and stamp it on another clip with `Alt+1…9` or from the palette.
+- **VFX QC in one click.** Difference Check aligns the delivered comp over the original, switches **Opacity ▸ Blend Mode** to Difference, amplifies faint residue (×4 / ×8 / ×16) with a tracked inspection layer, and splits or wipes the Program Monitor for review.
+- **Native to the panel.** A restrained, native-feeling dark NLE UI: graphite surfaces, 1px hairlines, monochrome icons and a single selection blue. Runs as a CEP extension (2022–2026, macOS & Windows), an experimental UXP plug-in, or a browser dev mode that runs the real `jsx/host.jsx` against a mocked Premiere.
+
+## At a glance
+
+| | Keys | Action |
+|---|---|---|
+| Quick Apply | `Shift+C` (default) · `Ctrl+K` | Open the search window over the Timeline or Program Monitor. The open shortcut is rebindable — the demo rebinds it to `Ctrl+Space`. |
+| Apply | `Enter` | Apply the active effect, preset or command to the selected clips |
+| Transitions | `Alt+Enter` · `Shift+Enter` | Place at the clip start / on both edges |
+| Preset slots | `Alt+1 … 9` | Apply preset slot 1–9 to the selected clip |
+| Run Difference Check | `Alt+D` | Align the VFX clip over the original and set Blend Mode = Difference |
+| High-contrast | `Alt+H` | Toggle the inspection layer (×4 / ×8 / ×16 gain) |
+| Blend A/B | `Alt+B` | Flip Difference ↔ Normal |
+| Restore / Revert | `Alt+R` | Revert blend, comparison crop and the inspection layer |
+
+`Ctrl` = `⌘` and `Alt` = `⌥` on macOS. Every shortcut is rebindable in **Settings ▸ Shortcut Settings** — see [Keyboard shortcuts](#keyboard-shortcuts).
+
+## Install & build
+
+**Windows (1-click).** Download [`PRE-Quick-Apply_<version>_setup.exe`](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest) and run it. It is a per-user installer (no UAC prompt) that enables CEP debug mode for you, registers an uninstaller and keeps itself up to date. Restart Premiere Pro, focus the Timeline and press `Shift+C` — or open **Window ▸ Extensions ▸ PRE Quick Apply**.
+
+**macOS / manual.** Download `PRE-Quick-Apply_<version>_cep.zip` and unzip it into `~/Library/Application Support/Adobe/CEP/extensions/` so that you get a `PRE-Quick-Apply` folder there, enable debug mode once (`npm run debug:enable`) and restart Premiere. Full details: [Install (1-click, Windows)](#install-1-click-windows) and [Installing in Premiere Pro (debug mode)](#installing-in-premiere-pro-debug-mode).
+
+**Build from source** — Node.js 22, plus the .NET SDK 8 for the Windows shortcut helper:
+
+```bash
+npm install
+npm run dev      # browser dev server → http://127.0.0.1:5173
+npm test         # Vitest suite
+npm run check    # typecheck + tests + build
+npm run build    # CEP extension → dist/
+```
+
+All scripts and requirements are in [Quick start](#quick-start); releasing is in [Releasing](#releasing).
+
+---
+
+## Preset Slots & VFX Diff Checker
+
+<p align="center">
+  <img src="docs/assets/vfx-diff-presets.gif" width="100%" alt="PRE Quick Apply preset slots and VFX Difference Checker: Alt+1 applies a saved grade, a click applies a second preset, then the VFX Check tab runs Difference, high-contrast inspection and split comparison" />
+</p>
+<p align="center"><sub><code>Alt+1</code> stamps a saved grade, one click re-applies another preset. Then <code>Alt+D</code> → Difference → high-contrast inspection → Split comparison in the Program Monitor.</sub></p>
+
+- **Preset slots.** Build an effect stack on a clip, open **Presets ▸ Capture**, and it is stored with its scalar, boolean and point values. Apply it with `Alt+1…9`, the slot's **Apply** button, or by name from Quick Apply.
+- **VFX Difference Checker.** Select the delivered VFX clip and run Difference Check (`Alt+D`). Identical pixels turn black, every change lights up. **High-contrast** (`Alt+H`) places your project's Adjustment Layer on V3 as `PQA Inspect` and adds Levels for ×4 / ×8 / ×16 gain. **Split / Wipe** crops the VFX clip for a side-by-side review in the Program Monitor. `Alt+B` flips Difference ↔ Normal, and `Alt+R` puts everything back.
+- **Pairing rules, languages and limits** are in [Usage guide ▸ VFX Difference Checker](#vfx-difference-checker).
 
 ---
 
 ## Contents
 
+- [Why PRE Quick Apply](#why-pre-quick-apply)
+- [At a glance](#at-a-glance)
+- [Install & build](#install--build)
+- [Preset Slots & VFX Diff Checker](#preset-slots--vfx-diff-checker)
 - [Features](#features)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Design](#design)
@@ -121,6 +180,12 @@ The UI is meant to sit next to Premiere's own panels without drawing attention:
 - Short opacity fades only. "Reduce motion" turns them off.
 
 The tokens live in `tailwind.config.ts` (`ui.*`).
+
+Inspired by AE Quick Apply, Video Copilot FX Console and Excalibur. The interface is a restrained, native-feeling dark NLE UI: graphite surfaces, 1px hairlines, monochrome icons and a single selection blue.
+
+<p align="center"><img src="docs/palette.png" width="560" alt="Quick Apply search: 'g b' → Gaussian Blur" /></p>
+
+![Docked panel next to the browser dev-mode mock of Premiere: difference check active, high-contrast inspection on V3](docs/overview.png)
 
 ---
 
