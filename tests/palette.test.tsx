@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { launcherStatus } from '../src/lib/host/windowsHotkey';
 import { HostProvider } from '../src/app/HostProvider';
 import { createMockAdapter, resetMockProject } from '../src/lib/host/mockAdapter';
 import { favoritesStore, presetsStore, recentsStore, settingsStore, updateSettings, setSlot } from '../src/lib/store/stores';
@@ -204,6 +205,25 @@ describe('command palette (UI)', () => {
     render(<HostProvider host={host}><App /></HostProvider>);
     return { close, resizeWindow };
   }
+
+  it('shows Windows launcher status and persists the opt-out without a Premiere menu binding', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const cep = window.__adobe_cep__;
+    try {
+      window.__adobe_cep__ = {} as NonNullable<typeof window.__adobe_cep__>;
+      launcherStatus.set('ready');
+      renderWindow();
+      fireEvent.click(screen.getByRole('button', { name: /keyboard shortcut/i }));
+      expect(screen.getByText(/Ready · Press/)).toBeTruthy();
+      expect(screen.queryByTitle('Copy menu name')).toBeNull();
+      fireEvent.click(screen.getByRole('switch', { name: 'Enable in Premiere on Windows' }));
+      expect(JSON.parse(localStorage.getItem('pqa:settings')!).windowsHotkey).toBe(false);
+    } finally {
+      platform.mockRestore();
+      window.__adobe_cep__ = cep;
+      act(() => launcherStatus.reset());
+    }
+  });
 
   it('opens straight into focused search and dismisses the native window on Esc or the shortcut', () => {
     const { close, resizeWindow } = renderWindow();

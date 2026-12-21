@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -43,6 +44,16 @@ function extensionSkeleton(mode: string): Plugin {
         writeFileSync(resolve(outDir, 'manifest.json'), manifest);
         cpSync(resolve(root, 'uxp/icons'), resolve(outDir, 'icons'), { recursive: true });
         return;
+      }
+      // Version the executable so an in-app upgrade can install the new version
+      // while Windows still has the previous Premiere session's helper open.
+      const native = resolve(root, 'native/windows');
+      try {
+        execFileSync('dotnet', ['build', native, '-c', 'Release', '--nologo'], { stdio: 'inherit' });
+        cpSync(resolve(native, 'bin/Release/net48/QuickApplyHotkey.exe'), resolve(outDir, `QuickApplyHotkey-${pkg.version}.exe`));
+      } catch (error) {
+        if (process.env.CI || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        this.warn('Install .NET SDK 8 to include the Windows shortcut helper. This local build supports menu activation only.');
       }
       cpSync(resolve(root, 'CSXS'), resolve(outDir, 'CSXS'), { recursive: true });
       cpSync(resolve(root, 'jsx'), resolve(outDir, 'jsx'), { recursive: true });

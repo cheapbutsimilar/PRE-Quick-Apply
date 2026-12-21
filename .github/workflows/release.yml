@@ -34,6 +34,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -68,6 +72,9 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Test Windows shortcut logic
+        run: dotnet run --project tests/native -c Release
 
       - name: Build (CEP)
         run: npm run build

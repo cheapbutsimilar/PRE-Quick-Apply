@@ -3,7 +3,7 @@
   PRE Quick Apply — CEP manifest
   CSXS 11 runtime = Premiere Pro 2022 (22.x) and newer (2023 / 2024 / 2025 / 2026 ship CEP 11–12).
   A single on-demand modeless window opens directly into Quick Apply.
-  The enable-nodejs CEF flag gives the panel Node (via window.cep_node) for the 1-click updater (download + run installer).
+  The menu-less Custom extension owns the Windows shortcut while the window is closed.
 -->
 <ExtensionManifest Version="11.0"
                    ExtensionBundleId="com.prequickapply.panel"
@@ -12,6 +12,7 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
     <Extension Id="com.prequickapply.panel.main" Version="__VERSION__"/>
+    <Extension Id="com.prequickapply.panel.launcher" Version="__VERSION__"/>
   </ExtensionList>
 
   <ExecutionEnvironment>
@@ -58,6 +59,28 @@
               <Width>720</Width>
             </MaxSize>
           </Geometry>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+    <Extension Id="com.prequickapply.panel.launcher">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./index.html</MainPath>
+          <CEFCommandLine>
+            <Parameter>--enable-nodejs</Parameter>
+          </CEFCommandLine>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>false</AutoVisible>
+          <StartOn>
+            <Event>com.adobe.csxs.events.ApplicationActivate</Event>
+            <Event>applicationActivate</Event>
+            <Event>com.prequickapply.hotkey.sync</Event>
+          </StartOn>
+        </Lifecycle>
+        <UI>
+          <Type>Custom</Type>
+          <Geometry><Size><Height>1</Height><Width>1</Width></Size></Geometry>
         </UI>
       </DispatchInfo>
     </Extension>

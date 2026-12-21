@@ -42,6 +42,10 @@ function packageAssets() {
     console.log(c.err('dist/ is missing — run `npm run build` first.'));
     process.exit(1);
   }
+  if (!existsSync(join(dist, `QuickApplyHotkey-${version}.exe`))) {
+    console.log(c.err('Windows shortcut helper missing. Install .NET SDK 8 and run npm run build.'));
+    process.exit(1);
+  }
   const manifest = readFileSync(join(dist, 'CSXS', 'manifest.xml'), 'utf8');
   if (!manifest.includes(`ExtensionBundleVersion="${version}"`)) {
     console.log(c.err(`dist/CSXS/manifest.xml is not version ${version} — set package.json "version" and rebuild.`));

@@ -15,6 +15,8 @@ export interface AdobeCEPNative {
   closeExtension(): void;
   resizeContent?(width: number, height: number): void;
   registerKeyEventsInterest(keyEventsInterest: string): void;
+  dispatchEvent?(event: { type: string; scope: string; appId: string; extensionId: string; data: string }): void;
+  removeEventListener?(type: string, listener: (event: unknown) => void): void;
   addEventListener?(type: string, listener: (event: unknown) => void, obj?: unknown): void;
 }
 

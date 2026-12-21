@@ -59,6 +59,8 @@ if (args.has('--dev')) {
   writeFileSync(join(devDir, 'CSXS/manifest.xml'), manifest);
   cpSync(join(ROOT, 'jsx'), join(devDir, 'jsx'), { recursive: true });
   cpSync(join(ROOT, '.debug'), join(devDir, '.debug'));
+  const helper = `QuickApplyHotkey-${pkg.version}.exe`;
+  if (isWin && existsSync(join(ROOT, 'dist', helper))) cpSync(join(ROOT, 'dist', helper), join(devDir, helper));
   writeFileSync(
     join(devDir, 'index.html'),
     `<!doctype html><html><head><meta charset="utf-8"><title>PQA dev</title></head>

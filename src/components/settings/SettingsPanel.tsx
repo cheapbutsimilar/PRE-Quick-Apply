@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { useLibrary } from '../../app/actions';
 import { useHost } from '../../app/HostProvider';
 import { useUpdater } from '../../app/useUpdater';
+import { backgroundStatus } from '../../lib/update/background';
+import { isWindowsCEP } from '../../lib/host/windowsHotkey';
 import { blendLabel } from '../../lib/blendModes';
 import { useStore } from '../../lib/store/createStore';
 import { DEFAULT_SETTINGS, installedStore, settingsStore, updateSettings } from '../../lib/store/stores';
@@ -61,6 +63,8 @@ function ago(ts: number, now = Date.now()): string {
 function UpdatesGroup() {
   const s = useStore(settingsStore);
   const u = useUpdater();
+  const automatic = useStore(backgroundStatus);
+  const background = isWindowsCEP() && u.source.mode === 'inline' && s.autoInstallUpdates;
   const { state, run, available } = u;
   const checking = run.phase === 'checking';
   const installing = run.phase === 'downloading' || run.phase === 'installing';
@@ -74,12 +78,12 @@ function UpdatesGroup() {
 
   return (
     <Group title="Updates">
-      <Field label={`Version ${u.current}`} hint={status}>
+      <Field label={`Version ${u.current}`} hint={background ? automatic : status}>
         <Button size="sm" loading={checking} disabled={installing || run.phase === 'installed'} onClick={() => void u.check(true)} icon={<RefreshCw className="h-3 w-3" strokeWidth={1.75} />}>
           Check now
         </Button>
       </Field>
-      {available && (
+      {available && !background && (
         <Field
           label={`Update to v${available.version}`}
           hint={u.source.mode === 'inline' ? 'Downloads and installs silently, then reload the panel' : u.source.mode === 'simulated' ? 'Browser mock mode — simulated, nothing is installed' : 'Opens the download page'}
@@ -90,8 +94,14 @@ function UpdatesGroup() {
         </Field>
       )}
       <Field label="Check for updates automatically" hint="On startup, at most every 12 hours (GitHub Releases)">
-        <Switch label="Check for updates automatically" checked={s.autoCheckUpdates} onChange={(v) => updateSettings({ autoCheckUpdates: v })} />
+        <Switch label="Check for updates automatically" checked={s.autoCheckUpdates} onChange={(v) => updateSettings(v ? { autoCheckUpdates: true } : { autoCheckUpdates: false, autoInstallUpdates: false })} />
       </Field>
+      {isWindowsCEP() && u.source.mode === 'inline' && (
+        <Field label="Install updates automatically" hint="Install verified stable releases in the background. Restart Premiere to finish.">
+          <Switch label="Install updates automatically" checked={s.autoInstallUpdates} disabled={!s.autoCheckUpdates || installing}
+            onChange={(autoInstallUpdates) => updateSettings({ autoInstallUpdates })} />
+        </Field>
+      )}
     </Group>
   );
 }

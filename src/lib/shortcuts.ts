@@ -31,11 +31,17 @@ export function chordFor(event: KeyboardEvent): string | null {
   return [event.ctrlKey || event.metaKey ? 'Ctrl' : '', event.altKey ? 'Alt' : '', event.shiftKey ? 'Shift' : '', key].filter(Boolean).join('+');
 }
 
-export function bindingError(value: string, id: ShortcutId, bindings: Shortcuts): string | null {
+export function shortcutError(value: string): string | null {
   if (!/^(?=.+\+|F\d)(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|Space|F[1-9]|F1[0-2])$/.test(value)) {
     return 'Use a modifier with A–Z, 0–9 or Space, or use F1–F12.';
   }
   if (reserved.includes(value)) return 'Reserved for navigation or editing.';
+  return null;
+}
+
+export function bindingError(value: string, id: ShortcutId, bindings: Shortcuts): string | null {
+  const error = shortcutError(value);
+  if (error) return error;
   const other = shortcutRows.find((row) => row.id !== id && bindings[row.id] === value);
   return other ? `Already used by ${other.label}.` : null;
 }
