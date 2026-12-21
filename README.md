@@ -3,7 +3,7 @@
 **Raycast-style effect search & quick apply for Adobe Premiere Pro — plus a 1-click VFX Difference Checker (VFX 검수 원클릭 매크로).**
 
 [![CI](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/ci.yml)
-[![Release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml)
+[![Release](https://github.com/cheapbutsimilar/PRE-Quick-Apply/actions/workflows/release.yml/badge.svg)](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases/latest)
 
 <p align="center">
   <img src="docs/assets/quick-apply-demo.gif" width="100%" alt="PRE Quick Apply demo: shortcut opens the command palette over the Premiere timeline, typing blur or lumetri narrows the list, Enter applies the effect to the selected clip" />
