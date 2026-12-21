@@ -1,7 +1,7 @@
 {
   "name": "pre-quick-apply",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Raycast-style effect search & quick apply + 1-click VFX Difference Checker for Adobe Premiere Pro (CEP / UXP hybrid).",
   "type": "module",
   "scripts": {
