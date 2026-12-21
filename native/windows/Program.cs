@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
-using System.Windows.Automation;
+using System.Collections.Concurrent;
 
 internal static class Program
 {
@@ -61,8 +61,7 @@ internal static class Program
         return name.ToString();
     }
 
-    // Premiere has both native edit controls and custom controls. Inspect
-    // accessibility metadata only on a matching chord. Never read text values.
+    // Synchronous Win32 metadata only. Never query UIA or read control text.
     private static bool CanOpen(IntPtr window, uint thread, int pid)
     {
         var info = new GuiThreadInfo { Size = Marshal.SizeOf(typeof(GuiThreadInfo)) };
@@ -74,45 +73,51 @@ internal static class Program
         var cursor = new CursorInfo { Size = Marshal.SizeOf(typeof(CursorInfo)) };
         if (GetCursorInfo(ref cursor) && cursor.Flags == 1 &&
             cursor.Cursor == LoadCursor(IntPtr.Zero, new IntPtr(32513))) return false; // IDC_IBEAM
-        IntPtr originalFocus = info.Focus;
         GetWindowThreadProcessId(info.Focus, out int focusPid);
-        string focus = WindowClass(info.Focus);
-        if (focusPid != pid || focus.Length == 0 ||
-            focus.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0 ||
-            focus.StartsWith("Chrome_", StringComparison.OrdinalIgnoreCase) ||
-            focus.StartsWith("ComboBox", StringComparison.OrdinalIgnoreCase)) return false;
-
-        try
-        {
-            var element = AutomationElement.FocusedElement;
-            if (element == null) return false;
-            var state = element.Current;
-            var type = state.ControlType;
-            if (state.ProcessId != pid || state.IsPassword || type == ControlType.Edit ||
-                type == ControlType.Document || type == ControlType.ComboBox) return false;
-            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out object pattern)
-                && !((ValuePattern)pattern).Current.IsReadOnly) return false;
-        }
-        catch (ElementNotAvailableException) { return false; }
-        catch (InvalidOperationException) { return false; }
-        catch (COMException) { return false; }
-
-        // Focus can change while Windows queries the accessibility provider.
-        return GetForegroundWindow() == window && GetGUIThreadInfo(thread, ref info)
-            && info.Caret == IntPtr.Zero && info.Focus == originalFocus;
+        return focusPid == pid && Shortcut.AllowsFocus(WindowClass(info.Focus))
+            && GetForegroundWindow() == window;
     }
+
+    // stdin is a private launcher pipe. Serialize commands and key edges on the
+    // same thread so a late warm-up cannot hide a window the user just opened.
+    private static readonly ConcurrentQueue<string> Commands = new ConcurrentQueue<string>();
 
     private static void Listen(int key, int modifiers)
     {
         var shortcut = new Shortcut(key, modifiers, IsPremiere, Down);
+        var palette = new PaletteWindow(IsPremiere);
+        var warming = new Stopwatch();
+        bool offered = false;
         Console.WriteLine("ready");
         while (true)
         {
-            Thread.Sleep(12);
+            Thread.Sleep(8);
             IntPtr window = GetForegroundWindow();
             uint thread = GetWindowThreadProcessId(window, out int pid);
-            if (shortcut.Pressed(thread == 0 ? 0 : pid) && CanOpen(window, thread, pid))
-                Console.WriteLine("open");
+            bool pressed = shortcut.Pressed(thread == 0 ? 0 : pid);
+            while (Commands.TryDequeue(out string command))
+            {
+                if (command == "hide")
+                {
+                    warming.Reset();
+                    Console.WriteLine(palette.Hide() ? "hidden" : "miss");
+                }
+                else if (command == "warm") warming.Restart();
+            }
+
+            if (pressed && CanOpen(window, thread, pid))
+            {
+                offered = true;
+                warming.Reset();
+                Console.WriteLine(palette.Show(pid) ? "shown" : "open");
+            }
+            else if (!offered && shortcut.InPremiere && CanOpen(window, thread, pid))
+            {
+                offered = true;
+                if (!palette.Exists(pid)) Console.WriteLine("warm");
+            }
+            if (warming.IsRunning && (warming.ElapsedMilliseconds >= 10000 || palette.Hide()))
+                warming.Reset();
         }
     }
 
@@ -127,7 +132,9 @@ internal static class Program
         // A closed stdin pipe also stops the process if CEP crashes or quits.
         var listener = new Thread(() => Listen(key, modifiers)) { IsBackground = true };
         listener.Start();
-        Console.ReadLine();
+        string command;
+        while ((command = Console.ReadLine()) != null)
+            if (command == "hide" || command == "warm") Commands.Enqueue(command);
         return 0;
     }
 }

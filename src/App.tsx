@@ -14,7 +14,8 @@ import { Toaster } from './components/ui/Toaster';
 import { UpdateBanner } from './components/update/UpdateBanner';
 import { DiffChecker } from './components/vfx/DiffChecker';
 import { chordFor, shortcutRows } from './lib/shortcuts';
-import { isWindowsCEP } from './lib/host/windowsHotkey';
+import { flushSync } from 'react-dom';
+import { isWindowsCEP, RESET_PALETTE } from './lib/host/windowsHotkey';
 import { useStore } from './lib/store/createStore';
 import { settingsStore } from './lib/store/stores';
 
@@ -84,6 +85,20 @@ function PanelApp() {
   useLayoutEffect(() => {
     host.resizeWindow?.(quick);
   }, [host, quick]);
+
+  // Only the Windows launcher emits this event. Commit before Chromium paints,
+  // even when the previous view was Settings or the window is still hidden.
+  useLayoutEffect(() => {
+    if (host.kind !== 'cep' || !host.isPalette) return;
+    const reset = () => {
+      flushSync(() => {
+        showTab('search');
+        setFocusSignal((n) => n + 1);
+      });
+    };
+    window.addEventListener(RESET_PALETTE, reset);
+    return () => window.removeEventListener(RESET_PALETTE, reset);
+  }, [host, showTab]);
 
   // The host can reactivate an existing tools view without forwarding the chord.
   // On keyboard re-entry restore search. Let a pointer activation finish its click.

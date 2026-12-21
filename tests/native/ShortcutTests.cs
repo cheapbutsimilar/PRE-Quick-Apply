@@ -40,3 +40,8 @@ Sample("AltGr", 42, false, 165, 18, 17, 67);
 Sample("release", 42, false);
 Sample("Ctrl+Alt+C", 42, true, 18, 17, 67);
 Console.WriteLine("Windows shortcut state tests passed.");
+
+foreach (var name in new[] { "", "Edit", "RichEdit20W", "Chrome_WidgetWin_1", "ComboBoxEx32", "#32770" })
+    if (Shortcut.AllowsFocus(name)) throw new Exception("Unsafe focus: " + name);
+if (!Shortcut.AllowsFocus("PremiereTimeline")) throw new Exception("Timeline blocked");
+Console.WriteLine("Win32 focus class tests passed.");

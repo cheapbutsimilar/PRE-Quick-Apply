@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connectLauncher, hotkeyArgs, LAUNCHER, launcherStatus, runLauncher } from '../src/lib/host/windowsHotkey';
+import { createCepAdapter } from '../src/lib/host/cepAdapter';
+import { RESET_PALETTE, connectLauncher, hotkeyArgs, LAUNCHER, launcherStatus, runLauncher } from '../src/lib/host/windowsHotkey';
 import type { AdobeCEPNative } from '../src/lib/host/csinterface';
 import { settingsStore, updateSettings } from '../src/lib/store/stores';
 
@@ -24,7 +25,7 @@ function runtime() {
   const events = new EventEmitter();
   const open = vi.fn();
   const spawn = vi.fn((_file: string, _args: string[], _options: unknown) =>
-    Object.assign(new EventEmitter(), { stdout: new PassThrough(), kill: vi.fn() }));
+    Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: vi.fn() }));
   vi.stubGlobal('cep_node', { require: (id: string) => ({ fs, path, child_process: { spawn } })[id] });
   function extension(id: string): AdobeCEPNative {
     return {
@@ -51,7 +52,7 @@ function runtime() {
     cleanup.push(close);
     return close;
   };
-  return { start, connect, open, spawn, config: path.join(dir, 'PRE Quick Apply/hotkey.json') };
+  return { start, connect, open, spawn, main, events, config: path.join(dir, 'PRE Quick Apply/hotkey.json') };
 }
 
 describe('Windows CEP background launcher', () => {
@@ -85,6 +86,55 @@ describe('Windows CEP background launcher', () => {
     expect(proc.kill).toHaveBeenCalledTimes(1);
     proc.stdout.write('open\n');
     expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('prewarms once, hides over the pipe, reuses the renderer and recovers a destroyed frame', () => {
+    vi.useFakeTimers();
+    const { start, connect, main, events, spawn, open } = runtime();
+    start();
+    const proc = spawn.mock.results[0].value;
+    proc.stdout.write('ready\nwarm\nwarm\n');
+    expect(proc.stdin.read().toString()).toBe('warm\n');
+    expect(open).toHaveBeenCalledTimes(1);
+    window.__adobe_cep__ = main;
+    connect();
+    const adapter = createCepAdapter();
+    const reset = vi.fn();
+    window.addEventListener(RESET_PALETTE, reset);
+    cleanup.push(() => window.removeEventListener(RESET_PALETTE, reset));
+    events.emit('com.prequickapply.hotkey.hide', { extensionId: 'another.panel' });
+    expect(proc.stdin.read()).toBeNull();
+    adapter.close!();
+    adapter.close!();
+    expect(proc.stdin.read().toString()).toBe('hide\n');
+    proc.stdout.write('hidden\nshown\n');
+    vi.advanceTimersByTime(1000);
+    expect(main.closeExtension).not.toHaveBeenCalled();
+    expect(reset).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
+    proc.stdout.write('open\n');
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back on a missing frame or lost reply and cancels timers on unload', () => {
+    vi.useFakeTimers();
+    const { start, connect, main, spawn } = runtime();
+    start();
+    const proc = spawn.mock.results[0].value;
+    proc.stdout.write('ready\n');
+    window.__adobe_cep__ = main;
+    const dispose = connect();
+    const adapter = createCepAdapter();
+    adapter.close!();
+    proc.stdout.write('miss\n');
+    expect(main.closeExtension).toHaveBeenCalledOnce();
+    adapter.close!();
+    vi.advanceTimersByTime(800);
+    expect(main.closeExtension).toHaveBeenCalledTimes(2);
+    adapter.close!();
+    dispose();
+    vi.advanceTimersByTime(800);
+    expect(main.closeExtension).toHaveBeenCalledTimes(2);
   });
 
   it('persists rebind and disable across isolated storage, ignores stale processes and unrelated settings', () => {

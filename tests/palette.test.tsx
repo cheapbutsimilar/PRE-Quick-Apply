@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { launcherStatus } from '../src/lib/host/windowsHotkey';
+import { RESET_PALETTE, launcherStatus } from '../src/lib/host/windowsHotkey';
 import { HostProvider } from '../src/app/HostProvider';
 import { createMockAdapter, resetMockProject } from '../src/lib/host/mockAdapter';
 import { favoritesStore, presetsStore, recentsStore, settingsStore, updateSettings, setSlot } from '../src/lib/store/stores';
@@ -257,6 +257,27 @@ describe('command palette (UI)', () => {
     act(() => updateSettings({ closePaletteOnApply: true }));
     await apply();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets a resident CEP palette synchronously, including selection, filter, scroll and tools', () => {
+    renderWindow();
+    const input = screen.getByRole('combobox') as HTMLInputElement;
+    const list = screen.getByRole('listbox');
+    fireEvent.keyDown(input, { key: 'Tab' });
+    fireEvent.change(input, { target: { value: 'blur' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    list.scrollTop = 120;
+    input.blur();
+    fireEvent(window, new Event(RESET_PALETTE));
+    expect(screen.getByRole('combobox')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('');
+    expect(list.scrollTop).toBe(0);
+    expect(screen.getAllByRole('option')[0].getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByTitle(/Filter \(Tab/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent(window, new Event(RESET_PALETTE));
+    expect(document.activeElement).toBe(screen.getByRole('combobox'));
   });
 
   it('refocuses search on native menu activation and leaves pointer visits on the current tab', async () => {

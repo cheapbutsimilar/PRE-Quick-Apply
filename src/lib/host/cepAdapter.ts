@@ -1,3 +1,4 @@
+import { closePalette } from './windowsHotkey';
 import { cepKeys } from './cepKeys';
 import { CSInterface, SystemPath } from './csinterface';
 import { HostError, type HostAdapter, type HostCommand } from './types';
@@ -34,7 +35,7 @@ export function createCepAdapter(): HostAdapter {
     kind: 'cep',
     label: env ? `Premiere ${env.appVersion}` : 'Premiere',
     isPalette: true,
-    close: () => cs.closeExtension(),
+    close: () => closePalette(cs),
     resizeWindow(compact) {
       if (compact) cs.resizeContent(400, 194);
       else cs.resizeContent(420, 500);

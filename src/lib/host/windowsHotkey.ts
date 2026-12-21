@@ -11,6 +11,10 @@ const WINDOW = 'com.prequickapply.panel.main';
 const SYNC = 'com.prequickapply.hotkey.sync';
 const STATUS = 'com.prequickapply.hotkey.status';
 
+const HIDE = 'com.prequickapply.hotkey.hide';
+const WINDOW_STATE = 'com.prequickapply.hotkey.window';
+export const RESET_PALETTE = 'pqa:reset-palette';
+
 export type LauncherStatus = 'starting' | 'ready' | 'disabled' | 'unavailable' | 'failed' | 'timeout';
 export const launcherStatus = createStore<LauncherStatus>('starting');
 
@@ -65,13 +69,19 @@ function services(cs: CSInterface) {
   };
 }
 
-// Only the invisible extension owns a child. The search window can be destroyed
-// and reopened repeatedly without leaving a listener behind on each close.
+// Only the invisible extension owns a child. Native window operations never
+// accept a handle, title or executable from an application event.
 export function runLauncher(cep: AdobeCEPNative) {
   const cs = new CSInterface();
   let child: ChildProcessWithoutNullStreams | undefined;
   let current: string | null | undefined;
   let status: LauncherStatus = 'starting';
+  let warmed = false;
+  function hide(event: unknown) {
+    if ((event as { extensionId?: string }).extensionId !== WINDOW) return;
+    if (status === 'ready' && child?.stdin.writable) child.stdin.write('hide\n');
+    else send(cep, WINDOW_STATE, 'miss');
+  }
   function report(next: LauncherStatus) {
     status = next;
     send(cep, STATUS, status);
@@ -96,6 +106,7 @@ export function runLauncher(cep: AdobeCEPNative) {
         report('failed');
       };
       proc.once('error', failed);
+      proc.stdin.once('error', failed);
       proc.once('close', failed);
       let pending = '';
       proc.stdout.setEncoding('utf8');
@@ -105,9 +116,19 @@ export function runLauncher(cep: AdobeCEPNative) {
         pending = lines.pop()!;
         for (const line of lines) {
           if (line === 'ready') report('ready');
-          if (line === 'open' && status === 'ready') {
+          if (status !== 'ready') continue;
+          if (line === 'warm' && !warmed) {
+            warmed = true;
+            try {
+              proc.stdin.write('warm\n');
+              cs.requestOpenExtension(WINDOW);
+            } catch { /* Explicit activation can still retry. */ }
+          } else if (line === 'open') {
+            warmed = true;
             try { cs.requestOpenExtension(WINDOW); }
             catch { failed(); }
+          } else if (line === 'shown' || line === 'hidden' || line === 'miss') {
+            send(cep, WINDOW_STATE, line);
           }
         }
       });
@@ -118,12 +139,21 @@ export function runLauncher(cep: AdobeCEPNative) {
     }
   }
 
+  cep.addEventListener?.(HIDE, hide);
   cep.addEventListener?.(SYNC, sync);
   sync();
   return () => {
+    cep.removeEventListener?.(HIDE, hide);
     cep.removeEventListener?.(SYNC, sync);
     stop();
   };
+}
+
+let dismiss: (() => void) | undefined;
+
+export function closePalette(cs: CSInterface) {
+  if (dismiss && launcherStatus.get() === 'ready') dismiss();
+  else cs.closeExtension();
 }
 
 export function connectLauncher(cep: AdobeCEPNative) {
@@ -163,11 +193,37 @@ export function connectLauncher(cep: AdobeCEPNative) {
       launcherStatus.set('unavailable');
     }
   }
+  // A lost pipe or unsupported frame must never strand an unclosable panel.
+  let pendingHide: number | undefined;
+  function finishHide(fallback: boolean) {
+    if (pendingHide === undefined) return;
+    window.clearTimeout(pendingHide);
+    pendingHide = undefined;
+    if (fallback) cs.closeExtension();
+  }
+  dismiss = () => {
+    if (pendingHide !== undefined) return;
+    pendingHide = window.setTimeout(() => finishHide(true), 750);
+    try { send(cep, HIDE); }
+    catch { finishHide(true); }
+  };
+  const onWindowState = (event: unknown) => {
+    const { extensionId, data } = event as { extensionId?: string; data?: string };
+    if (extensionId !== LAUNCHER) return;
+    if (data === 'miss') return finishHide(true);
+    if (data !== 'hidden' && data !== 'shown') return;
+    finishHide(false);
+    window.dispatchEvent(new Event(RESET_PALETTE));
+  };
+  cep.addEventListener?.(WINDOW_STATE, onWindowState);
   cep.addEventListener?.(STATUS, onStatus);
   const unsubscribe = settingsStore.subscribe(sync);
   sync();
   return () => {
     clearTimers();
+    dismiss = undefined;
+    finishHide(false);
+    cep.removeEventListener?.(WINDOW_STATE, onWindowState);
     unsubscribe();
     cep.removeEventListener?.(STATUS, onStatus);
   };

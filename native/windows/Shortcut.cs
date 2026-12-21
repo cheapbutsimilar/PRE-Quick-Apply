@@ -17,6 +17,15 @@ internal sealed class Shortcut
         this.down = down;
     }
 
+    public bool InPremiere => premiere;
+
+    public static bool AllowsFocus(string name) =>
+        !string.IsNullOrEmpty(name) &&
+        name.IndexOf("edit", StringComparison.OrdinalIgnoreCase) < 0 &&
+        !name.StartsWith("Chrome_", StringComparison.OrdinalIgnoreCase) &&
+        !name.StartsWith("ComboBox", StringComparison.OrdinalIgnoreCase) &&
+        name != "#32770";
+
     public bool Pressed(int pid)
     {
         if (pid != lastPid)

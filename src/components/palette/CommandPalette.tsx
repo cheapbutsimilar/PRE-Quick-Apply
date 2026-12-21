@@ -1,5 +1,5 @@
 import { Keyboard, Search, Settings2, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useExecutor, type ExecuteOptions } from '../../app/actions';
 import { useCatalog } from '../../app/useCatalog';
 import { FILTERS, matchesFilter, type CatalogFilter, type CatalogItem } from '../../lib/catalog';
@@ -87,6 +87,16 @@ export function CommandPalette({ variant, onClose, onOpenSettings, focusSignal =
   }, []);
 
   useEffect(() => focusInput(focusSignal > 0), [focusSignal, focusInput]);
+
+  useLayoutEffect(() => {
+    if (variant !== 'window' || !focusSignal) return;
+    setQuery('');
+    setActive(0);
+    setFilter('all');
+    setHelp(false);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    focusInput();
+  }, [focusSignal, variant, focusInput]);
 
   // Floating window: every time it is brought up (shortcut / menu), focus + select the query.
   useEffect(() => {

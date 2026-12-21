@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isWindowsCEP } from '../lib/host/windowsHotkey';
 import { createHost, HostError, type HostAdapter, type HostCommand, type HostContext } from '../lib/host';
 
 interface HostState {
@@ -49,17 +50,27 @@ export function HostProvider({ children, host: injected }: { children: ReactNode
   );
 
   useEffect(() => {
-    void refresh();
+    const defer = host.kind === 'cep' && isWindowsCEP();
+    let timer: number | undefined;
     const tick = () => {
       if (document.visibilityState === 'visible' && inflight.current === 0) void refresh();
     };
+    const focus = () => {
+      if (!defer) return tick();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(tick, 100);
+    };
+    // Load ExtendScript during pre-warm, independently of search and paint.
+    if (defer) timer = window.setTimeout(refresh, 100);
+    else void refresh();
     const id = window.setInterval(tick, POLL_MS);
-    window.addEventListener('focus', tick);
+    window.addEventListener('focus', focus);
     return () => {
       window.clearInterval(id);
-      window.removeEventListener('focus', tick);
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', focus);
     };
-  }, [refresh]);
+  }, [refresh, host]);
 
   const value = useMemo(() => ({ host, context, connected, busy, refresh, call }), [host, context, connected, busy, refresh, call]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
