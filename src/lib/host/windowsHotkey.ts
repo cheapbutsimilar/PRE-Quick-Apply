@@ -63,6 +63,16 @@ function services(cs: CSInterface) {
       fs.writeFileSync(file + '.tmp', json);
       fs.renameSync(file + '.tmp', file);
     },
+    async trace(line: string) {
+      // Only native branch, time and result codes. Never log keys or window text.
+      try {
+        const log = path.join(dir, 'hotkey.log');
+        const entry = `${new Date().toISOString()} ${line}\n`;
+        await fs.promises.mkdir(dir, { recursive: true });
+        const size = await fs.promises.stat(log).then((stat) => stat.size, () => 0);
+        await fs.promises.writeFile(log, entry, { flag: size >= 64 * 1024 ? 'w' : 'a' });
+      } catch { /* Diagnostics must not affect activation. */ }
+    },
     start(key: string): ChildProcessWithoutNullStreams {
       return req('child_process').spawn(exe, hotkeyArgs(key), { windowsHide: true, shell: false, stdio: 'pipe' });
     },
@@ -76,11 +86,14 @@ export function runLauncher(cep: AdobeCEPNative) {
   let child: ChildProcessWithoutNullStreams | undefined;
   let current: string | null | undefined;
   let status: LauncherStatus = 'starting';
-  let warmed = false;
   function hide(event: unknown) {
     if ((event as { extensionId?: string }).extensionId !== WINDOW) return;
-    if (status === 'ready' && child?.stdin.writable) child.stdin.write('hide\n');
-    else send(cep, WINDOW_STATE, 'miss');
+    if (status !== 'ready') return report(status);
+    if (!child?.stdin.writable) {
+      stop();
+      return report('failed');
+    }
+    child.stdin.write('hide\n');
   }
   function report(next: LauncherStatus) {
     status = next;
@@ -117,14 +130,9 @@ export function runLauncher(cep: AdobeCEPNative) {
         for (const line of lines) {
           if (line === 'ready') report('ready');
           if (status !== 'ready') continue;
-          if (line === 'warm' && !warmed) {
-            warmed = true;
-            try {
-              proc.stdin.write('warm\n');
-              cs.requestOpenExtension(WINDOW);
-            } catch { /* Explicit activation can still retry. */ }
+          if (line.startsWith('hotkey ')) {
+            void api.trace(line);
           } else if (line === 'open') {
-            warmed = true;
             try { cs.requestOpenExtension(WINDOW); }
             catch { failed(); }
           } else if (line === 'shown' || line === 'hidden' || line === 'miss') {
@@ -151,9 +159,21 @@ export function runLauncher(cep: AdobeCEPNative) {
 
 let dismiss: (() => void) | undefined;
 
+function sendHide(cep: AdobeCEPNative) {
+  try { send(cep, HIDE); }
+  catch { /* A transient event failure does not confirm launcher failure. */ }
+}
+
+function cannotHide() {
+  return ['unavailable', 'failed', 'disabled'].includes(launcherStatus.get());
+}
+
 export function closePalette(cs: CSInterface) {
-  if (dismiss && launcherStatus.get() === 'ready') dismiss();
-  else cs.closeExtension();
+  if (dismiss) return dismiss();
+  // Non-Windows CEP has no native launcher.
+  if (!isWindowsCEP() || cs.getExtensionID() !== WINDOW) return cs.closeExtension();
+  sendHide(window.__adobe_cep__!);
+  if (cannotHide()) cs.closeExtension();
 }
 
 export function connectLauncher(cep: AdobeCEPNative) {
@@ -161,16 +181,31 @@ export function connectLauncher(cep: AdobeCEPNative) {
   let key: string | null | undefined;
   let timer: number | undefined;
   let wake: number | undefined;
+  let pendingHide = false;
+  let hideTimer: number | undefined;
   function clearTimers() {
     window.clearTimeout(timer);
     window.clearTimeout(wake);
   }
-  const onStatus = (event: unknown) => {
-    const state = (event as { data?: LauncherStatus }).data;
-    if (state === 'starting') return window.clearTimeout(wake);
-    if (!state || !['ready', 'failed', 'disabled', 'unavailable'].includes(state)) return;
-    clearTimers();
+  function setStatus(state: LauncherStatus) {
+    const previous = launcherStatus.get();
     launcherStatus.set(state);
+    if (!pendingHide) return;
+    if (state === 'ready' && previous !== 'ready') requestHide();
+    else if (cannotHide()) closeUnavailable();
+    else if (state === 'starting') window.clearTimeout(hideTimer);
+  }
+  const onStatus = (event: unknown) => {
+    const { extensionId, data: state } = event as { extensionId?: string; data?: LauncherStatus };
+    if (extensionId !== LAUNCHER || !state) return;
+    if (state === 'starting') {
+      window.clearTimeout(wake);
+      setStatus(state);
+      return;
+    }
+    if (!['ready', 'failed', 'disabled', 'unavailable'].includes(state)) return;
+    clearTimers();
+    setStatus(state);
   };
   function sync() {
     const next = configuredKey();
@@ -179,40 +214,53 @@ export function connectLauncher(cep: AdobeCEPNative) {
       services(cs).write(next);
       key = next;
       clearTimers();
-      launcherStatus.set('starting');
+      setStatus('starting');
       // Some hosts skip startup events after a live install. Explicitly wake
       // the invisible extension if opening the menu got no reply.
       wake = window.setTimeout(() => {
         try { cs.requestOpenExtension(LAUNCHER); }
-        catch { clearTimers(); launcherStatus.set('unavailable'); }
+        catch { clearTimers(); setStatus('unavailable'); }
       }, 600);
-      timer = window.setTimeout(() => launcherStatus.set('timeout'), 4000);
+      timer = window.setTimeout(() => setStatus('timeout'), 4000);
       send(cep, SYNC);
     } catch {
       clearTimers();
-      launcherStatus.set('unavailable');
+      setStatus('unavailable');
     }
   }
-  // A lost pipe or unsupported frame must never strand an unclosable panel.
-  let pendingHide: number | undefined;
-  function finishHide(fallback: boolean) {
-    if (pendingHide === undefined) return;
-    window.clearTimeout(pendingHide);
-    pendingHide = undefined;
-    if (fallback) cs.closeExtension();
+  // A missing frame or late reply is not evidence that the launcher is gone.
+  // Keep a close requested during startup until the helper can accept it.
+  function clearHide() {
+    pendingHide = false;
+    window.clearTimeout(hideTimer);
+  }
+  function closeUnavailable() {
+    clearHide();
+    cs.closeExtension();
+  }
+  function requestHide() {
+    pendingHide = true;
+    window.clearTimeout(hideTimer);
+    sendHide(cep);
+    if (!pendingHide) return;
+    if (cannotHide()) return closeUnavailable();
+    if (launcherStatus.get() === 'ready') {
+      // Allow a new Esc after a lost reply, without destroying the renderer.
+      hideTimer = window.setTimeout(clearHide, 750);
+    }
   }
   dismiss = () => {
-    if (pendingHide !== undefined) return;
-    pendingHide = window.setTimeout(() => finishHide(true), 750);
-    try { send(cep, HIDE); }
-    catch { finishHide(true); }
+    if (!pendingHide) requestHide();
   };
   const onWindowState = (event: unknown) => {
     const { extensionId, data } = event as { extensionId?: string; data?: string };
     if (extensionId !== LAUNCHER) return;
-    if (data === 'miss') return finishHide(true);
+    if (data === 'miss') return clearHide();
     if (data !== 'hidden' && data !== 'shown') return;
-    finishHide(false);
+    clearHide();
+    if (data === 'shown') {
+      try { window.focus(); } catch { /* Still focus the search input below. */ }
+    }
     window.dispatchEvent(new Event(RESET_PALETTE));
   };
   cep.addEventListener?.(WINDOW_STATE, onWindowState);
@@ -222,7 +270,7 @@ export function connectLauncher(cep: AdobeCEPNative) {
   return () => {
     clearTimers();
     dismiss = undefined;
-    finishHide(false);
+    clearHide();
     cep.removeEventListener?.(WINDOW_STATE, onWindowState);
     unsubscribe();
     cep.removeEventListener?.(STATUS, onStatus);

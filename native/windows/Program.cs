@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
-using System.Collections.Concurrent;
+using System.IO;
 
 internal static class Program
 {
@@ -79,45 +79,33 @@ internal static class Program
     }
 
     // stdin is a private launcher pipe. Serialize commands and key edges on the
-    // same thread so a late warm-up cannot hide a window the user just opened.
-    private static readonly ConcurrentQueue<string> Commands = new ConcurrentQueue<string>();
+    // same thread. Only a validated key edge can request a window at startup.
+    private static int hideRequested;
+
+    internal static void Activate(PaletteWindow palette, int pid, Stopwatch elapsed, TextWriter output)
+    {
+        string action = palette.Show(pid) ? "shown" : "open";
+        long ms = elapsed.ElapsedMilliseconds;
+        output.WriteLine(action);
+        output.WriteLine($"hotkey {action} {ms}ms {palette.Detail}");
+    }
 
     private static void Listen(int key, int modifiers)
     {
         var shortcut = new Shortcut(key, modifiers, IsPremiere, Down);
         var palette = new PaletteWindow(IsPremiere);
-        var warming = new Stopwatch();
-        bool offered = false;
         Console.WriteLine("ready");
         while (true)
         {
             Thread.Sleep(8);
+            if (Interlocked.Exchange(ref hideRequested, 0) != 0)
+                Console.WriteLine(palette.Hide() ? "hidden" : "miss");
+
             IntPtr window = GetForegroundWindow();
             uint thread = GetWindowThreadProcessId(window, out int pid);
-            bool pressed = shortcut.Pressed(thread == 0 ? 0 : pid);
-            while (Commands.TryDequeue(out string command))
-            {
-                if (command == "hide")
-                {
-                    warming.Reset();
-                    Console.WriteLine(palette.Hide() ? "hidden" : "miss");
-                }
-                else if (command == "warm") warming.Restart();
-            }
-
-            if (pressed && CanOpen(window, thread, pid))
-            {
-                offered = true;
-                warming.Reset();
-                Console.WriteLine(palette.Show(pid) ? "shown" : "open");
-            }
-            else if (!offered && shortcut.InPremiere && CanOpen(window, thread, pid))
-            {
-                offered = true;
-                if (!palette.Exists(pid)) Console.WriteLine("warm");
-            }
-            if (warming.IsRunning && (warming.ElapsedMilliseconds >= 10000 || palette.Hide()))
-                warming.Reset();
+            if (!shortcut.Pressed(thread == 0 ? 0 : pid)) continue;
+            var elapsed = Stopwatch.StartNew();
+            if (CanOpen(window, thread, pid)) Activate(palette, pid, elapsed, Console.Out);
         }
     }
 
@@ -134,7 +122,7 @@ internal static class Program
         listener.Start();
         string command;
         while ((command = Console.ReadLine()) != null)
-            if (command == "hide" || command == "warm") Commands.Enqueue(command);
+            if (command == "hide") Interlocked.Exchange(ref hideRequested, 1);
         return 0;
     }
 }

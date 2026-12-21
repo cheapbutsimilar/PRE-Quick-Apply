@@ -13,6 +13,7 @@ const cleanup: (() => void)[] = [];
 afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
   delete window.__adobe_cep__;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
   settingsStore.reset();
@@ -88,17 +89,20 @@ describe('Windows CEP background launcher', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('prewarms once, hides over the pipe, reuses the renderer and recovers a destroyed frame', () => {
+  it('ignores startup warm signals, opens on demand and reuses the hidden renderer', () => {
     vi.useFakeTimers();
     const { start, connect, main, events, spawn, open } = runtime();
     start();
     const proc = spawn.mock.results[0].value;
     proc.stdout.write('ready\nwarm\nwarm\n');
-    expect(proc.stdin.read().toString()).toBe('warm\n');
+    expect(proc.stdin.read()).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+    proc.stdout.write('open\n');
     expect(open).toHaveBeenCalledTimes(1);
     window.__adobe_cep__ = main;
     connect();
     const adapter = createCepAdapter();
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
     const reset = vi.fn();
     window.addEventListener(RESET_PALETTE, reset);
     cleanup.push(() => window.removeEventListener(RESET_PALETTE, reset));
@@ -107,16 +111,33 @@ describe('Windows CEP background launcher', () => {
     adapter.close!();
     adapter.close!();
     expect(proc.stdin.read().toString()).toBe('hide\n');
-    proc.stdout.write('hidden\nshown\n');
+    proc.stdout.write('hidden\n');
+    expect(focus).not.toHaveBeenCalled();
+    proc.stdout.write('shown\n');
+    expect(focus).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(1000);
     expect(main.closeExtension).not.toHaveBeenCalled();
-    expect(reset).toHaveBeenCalled();
+    expect(reset).toHaveBeenCalledTimes(2);
     expect(open).toHaveBeenCalledTimes(1);
     proc.stdout.write('open\n');
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('falls back on a missing frame or lost reply and cancels timers on unload', () => {
+  it('logs the native decision without treating a denied focus request as an open', async () => {
+    const { start, spawn, open, config } = runtime();
+    start();
+    const proc = spawn.mock.results[0].value;
+    const log = path.join(path.dirname(config), 'hotkey.log');
+    proc.stdout.write('ready\nshown\nhotkey sho');
+    proc.stdout.write('wn 7ms focus-pending\r\n');
+    await vi.waitFor(() => expect(fs.readFileSync(log, 'utf8')).toContain('hotkey shown 7ms focus-pending'));
+    expect(open).not.toHaveBeenCalled();
+    proc.stdout.write('open\nhotkey open 3ms no-frame\n');
+    await vi.waitFor(() => expect(fs.readFileSync(log, 'utf8')).toContain('hotkey open 3ms no-frame'));
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the renderer on a miss or lost reply and lets Esc retry', () => {
     vi.useFakeTimers();
     const { start, connect, main, spawn } = runtime();
     start();
@@ -127,14 +148,71 @@ describe('Windows CEP background launcher', () => {
     const adapter = createCepAdapter();
     adapter.close!();
     proc.stdout.write('miss\n');
-    expect(main.closeExtension).toHaveBeenCalledOnce();
     adapter.close!();
     vi.advanceTimersByTime(800);
-    expect(main.closeExtension).toHaveBeenCalledTimes(2);
     adapter.close!();
+    expect(proc.stdin.read().toString()).toBe('hide\nhide\nhide\n');
     dispose();
     vi.advanceTimersByTime(800);
-    expect(main.closeExtension).toHaveBeenCalledTimes(2);
+    expect(main.closeExtension).not.toHaveBeenCalled();
+  });
+
+  it.each(['starting', 'timeout'])('sends hide during %s and retries when ready', (state) => {
+    vi.useFakeTimers();
+    const { start, connect, main, events, spawn } = runtime();
+    const hide = vi.fn();
+    events.on('com.prequickapply.hotkey.hide', hide);
+    window.__adobe_cep__ = main;
+    connect();
+    if (state === 'timeout') vi.advanceTimersByTime(4100);
+    expect(launcherStatus.get()).toBe(state);
+    const adapter = createCepAdapter();
+    adapter.close!();
+    expect(hide).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(4100);
+    expect(launcherStatus.get()).toBe('timeout');
+    expect(main.closeExtension).not.toHaveBeenCalled();
+    start();
+    const proc = spawn.mock.results[0].value;
+    proc.stdout.write('ready\n');
+    expect(proc.stdin.read().toString()).toBe('hide\n');
+    proc.stdout.write('hidden\n');
+    expect(main.closeExtension).not.toHaveBeenCalled();
+  });
+
+  it('sends hide from Windows panel.main before its launcher connection exists', () => {
+    const { main, events } = runtime();
+    window.__adobe_cep__ = main;
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const hide = vi.fn();
+    events.on('com.prequickapply.hotkey.hide', hide);
+    createCepAdapter().close!();
+    expect(hide).toHaveBeenCalledOnce();
+    expect(main.closeExtension).not.toHaveBeenCalled();
+  });
+
+  it.each(['unavailable', 'failed', 'disabled'] as const)('tries HIDE before closing when %s', (state) => {
+    const { connect, main, events } = runtime();
+    window.__adobe_cep__ = main;
+    connect();
+    const calls: string[] = [];
+    events.on('com.prequickapply.hotkey.hide', () => calls.push('hide'));
+    main.closeExtension = () => calls.push('close');
+    events.emit('com.prequickapply.hotkey.status', { extensionId: LAUNCHER, data: state });
+    createCepAdapter().close!();
+    expect(calls).toEqual(['hide', 'close']);
+  });
+
+  it('waits for an actual launcher failure before closing a pending dismissal', () => {
+    const { start, connect, main, events, spawn } = runtime();
+    start();
+    window.__adobe_cep__ = main;
+    connect();
+    createCepAdapter().close!();
+    events.emit('com.prequickapply.hotkey.status', { extensionId: 'another.panel', data: 'failed' });
+    expect(main.closeExtension).not.toHaveBeenCalled();
+    spawn.mock.results[0].value.emit('error', new Error('ENOENT'));
+    expect(main.closeExtension).toHaveBeenCalledOnce();
   });
 
   it('persists rebind and disable across isolated storage, ignores stale processes and unrelated settings', () => {
