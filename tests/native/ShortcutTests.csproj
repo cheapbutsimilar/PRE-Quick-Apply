@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <StartupObject>ShortcutTests</StartupObject>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../native/windows/Shortcut.cs" />
+    <Compile Include="../../native/windows/*.cs" />
   </ItemGroup>
+  <!-- Run the same console assertions under dotnet test and the CI dotnet run command. -->
+  <Target Name="RunShortcutTests" AfterTargets="VSTest" DependsOnTargets="Build">
+    <Exec Command="dotnet &quot;$(TargetPath)&quot;" />
+  </Target>
 </Project>
