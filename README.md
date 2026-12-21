@@ -166,6 +166,8 @@ PRE-Quick-Apply_1.2.3_setup.exe /S
 
 ## Updates
 
+**Windows CEP 1.0.2 and later** — Turn on **Settings ▸ Updates ▸ Install updates automatically** to install stable releases while Premiere is running, even with search closed. This option is off by default. The hidden launcher checks GitHub every 12 hours, verifies the official installer against the release SHA-256 manifest and installs it silently. Check Settings for progress or errors. Restart Premiere when convenient to load the new version. Turning off automatic checks disables automatic installation too. Manual installation remains available with automatic installation off.
+
 The panel checks [GitHub Releases](https://github.com/cheapbutsimilar/PRE-Quick-Apply/releases) (`api.github.com/repos/cheapbutsimilar/PRE-Quick-Apply/releases/latest`) a few seconds after startup, **at most once every 12 hours**. It compares the latest release with its own version from `package.json`. Turn this off, or press **Check now**, in **Settings ▸ Updates**.
 
 When a newer version exists, a one-line strip appears under the tabs: `v1.3.0 available · Notes · Update · ✕`. **✕** hides that version; Settings still offers it.

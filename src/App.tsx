@@ -14,6 +14,7 @@ import { Toaster } from './components/ui/Toaster';
 import { UpdateBanner } from './components/update/UpdateBanner';
 import { DiffChecker } from './components/vfx/DiffChecker';
 import { chordFor, shortcutRows } from './lib/shortcuts';
+import { isWindowsCEP } from './lib/host/windowsHotkey';
 import { useStore } from './lib/store/createStore';
 import { settingsStore } from './lib/store/stores';
 
@@ -67,7 +68,8 @@ function PanelApp() {
   const [quick, setQuick] = useState(host.isPalette || host.kind === 'uxp');
   const [focusSignal, setFocusSignal] = useState(0);
   const updater = useUpdater();
-  useAutoUpdateCheck(updater.check);
+  const automatic = useStore(settingsStore).autoInstallUpdates && isWindowsCEP() && updater.source.mode === 'inline';
+  useAutoUpdateCheck(updater.check, !automatic);
 
   const showTab = useCallback((next: Tab) => {
     setTab(next);
@@ -133,7 +135,7 @@ function PanelApp() {
         <div className="flex h-full min-h-0 flex-col bg-ui-bg">
           <Header />
           <TabBar tab={tab} onChange={showTab} />
-          <UpdateBanner updater={updater} />
+          {!automatic && <UpdateBanner updater={updater} />}
           <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
