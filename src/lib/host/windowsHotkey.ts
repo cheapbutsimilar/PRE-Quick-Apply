@@ -93,7 +93,12 @@ export function runLauncher(cep: AdobeCEPNative) {
       stop();
       return report('failed');
     }
-    child.stdin.write('hide\n');
+    try {
+      child.stdin.write('hide\n');
+    } catch {
+      stop();
+      report('failed');
+    }
   }
   function report(next: LauncherStatus) {
     status = next;
@@ -164,8 +169,15 @@ function sendHide(cep: AdobeCEPNative) {
   catch { /* A transient event failure does not confirm launcher failure. */ }
 }
 
+// Short waits: one hide reply from the helper, and the pause before re-asking
+// after a miss. Kept small so Esc never feels ignored.
+const HIDE_REPLY_MS = 750;
+const HIDE_RETRY_MS = 120;
+
 function cannotHide() {
-  return ['unavailable', 'failed', 'disabled'].includes(launcherStatus.get());
+  // A launcher that never answered the startup handshake (timeout) cannot be
+  // trusted to hide the frame either, so Esc has to fall back to closing.
+  return ['unavailable', 'failed', 'disabled', 'timeout'].includes(launcherStatus.get());
 }
 
 export function closePalette(cs: CSInterface) {
@@ -183,6 +195,8 @@ export function connectLauncher(cep: AdobeCEPNative) {
   let wake: number | undefined;
   let pendingHide = false;
   let hideTimer: number | undefined;
+  let misses = 0;
+  let lostReplies = 0;
   function clearTimers() {
     window.clearTimeout(timer);
     window.clearTimeout(wake);
@@ -200,6 +214,12 @@ export function connectLauncher(cep: AdobeCEPNative) {
     if (extensionId !== LAUNCHER || !state) return;
     if (state === 'starting') {
       window.clearTimeout(wake);
+      if (launcherStatus.get() !== 'starting') {
+        // A late 'starting' after the startup timeout must still come back to
+        // 'timeout', or a pending Esc would wait on it forever.
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setStatus('timeout'), 4000);
+      }
       setStatus(state);
       return;
     }
@@ -234,6 +254,11 @@ export function connectLauncher(cep: AdobeCEPNative) {
     pendingHide = false;
     window.clearTimeout(hideTimer);
   }
+  function settleHide() {
+    misses = 0;
+    lostReplies = 0;
+    clearHide();
+  }
   function closeUnavailable() {
     clearHide();
     cs.closeExtension();
@@ -245,9 +270,17 @@ export function connectLauncher(cep: AdobeCEPNative) {
     if (!pendingHide) return;
     if (cannotHide()) return closeUnavailable();
     if (launcherStatus.get() === 'ready') {
-      // Allow a new Esc after a lost reply, without destroying the renderer.
-      hideTimer = window.setTimeout(clearHide, 750);
+      // Allow a new Esc after one lost reply, without destroying the renderer.
+      // A second lost reply means the hide path is not working at all, so
+      // close the extension instead of leaving the palette open.
+      hideTimer = window.setTimeout(() => {
+        if (!pendingHide) return;
+        if (++lostReplies >= 2) closeUnavailable();
+        else clearHide();
+      }, HIDE_REPLY_MS);
     }
+    // While the launcher is still starting, the status handshake resolves the
+    // request: 'ready' repeats it, and 'timeout' closes through cannotHide().
   }
   dismiss = () => {
     if (!pendingHide) requestHide();
@@ -255,9 +288,18 @@ export function connectLauncher(cep: AdobeCEPNative) {
   const onWindowState = (event: unknown) => {
     const { extensionId, data } = event as { extensionId?: string; data?: string };
     if (extensionId !== LAUNCHER) return;
-    if (data === 'miss') return clearHide();
+    if (data === 'miss') {
+      // The launcher is alive but the native frame could not be hidden (not
+      // found, ambiguous or still visible). Ask once more, then stop relying
+      // on the helper and close the extension so Esc always dismisses.
+      lostReplies = 0;
+      if (++misses >= 2) return closeUnavailable();
+      window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => { if (pendingHide) requestHide(); }, HIDE_RETRY_MS);
+      return;
+    }
     if (data !== 'hidden' && data !== 'shown') return;
-    clearHide();
+    settleHide();
     if (data === 'shown') {
       try { window.focus(); } catch { /* Still focus the search input below. */ }
     }
