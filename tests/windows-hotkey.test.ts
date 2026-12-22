@@ -137,7 +137,27 @@ describe('Windows CEP background launcher', () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
-  it('keeps the renderer on a miss or lost reply and lets Esc retry', () => {
+  it('retries a missed hide once, then closes the extension if the frame still cannot be hidden', () => {
+    vi.useFakeTimers();
+    const { start, connect, main, spawn } = runtime();
+    start();
+    const proc = spawn.mock.results[0].value;
+    proc.stdout.write('ready\n');
+    window.__adobe_cep__ = main;
+    const dispose = connect();
+    const adapter = createCepAdapter();
+    proc.stdout.write('shown\n');
+    adapter.close!();
+    proc.stdout.write('miss\n');
+    expect(proc.stdin.read().toString()).toBe('hide\n');
+    vi.advanceTimersByTime(120);
+    expect(proc.stdin.read().toString()).toBe('hide\n');
+    proc.stdout.write('miss\n');
+    expect(main.closeExtension).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('keeps the renderer when the retried hide succeeds after a miss', () => {
     vi.useFakeTimers();
     const { start, connect, main, spawn } = runtime();
     start();
@@ -148,36 +168,95 @@ describe('Windows CEP background launcher', () => {
     const adapter = createCepAdapter();
     adapter.close!();
     proc.stdout.write('miss\n');
-    adapter.close!();
-    vi.advanceTimersByTime(800);
+    vi.advanceTimersByTime(120);
+    proc.stdout.write('hidden\n');
+    expect(main.closeExtension).not.toHaveBeenCalled();
     adapter.close!();
     expect(proc.stdin.read().toString()).toBe('hide\nhide\nhide\n');
-    dispose();
-    vi.advanceTimersByTime(800);
+    proc.stdout.write('hidden\n');
+    vi.advanceTimersByTime(2000);
     expect(main.closeExtension).not.toHaveBeenCalled();
+    dispose();
   });
 
-  it.each(['starting', 'timeout'])('sends hide during %s and retries when ready', (state) => {
+  it('keeps the renderer after one lost hide reply and closes after a second', () => {
+    vi.useFakeTimers();
+    const { start, connect, main, spawn } = runtime();
+    start();
+    const proc = spawn.mock.results[0].value;
+    proc.stdout.write('ready\n');
+    window.__adobe_cep__ = main;
+    const dispose = connect();
+    const adapter = createCepAdapter();
+    adapter.close!();
+    vi.advanceTimersByTime(750);
+    expect(main.closeExtension).not.toHaveBeenCalled();
+    adapter.close!();
+    vi.advanceTimersByTime(750);
+    expect(main.closeExtension).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('sends hide during startup and repeats it when the launcher becomes ready', () => {
     vi.useFakeTimers();
     const { start, connect, main, events, spawn } = runtime();
     const hide = vi.fn();
     events.on('com.prequickapply.hotkey.hide', hide);
     window.__adobe_cep__ = main;
     connect();
-    if (state === 'timeout') vi.advanceTimersByTime(4100);
-    expect(launcherStatus.get()).toBe(state);
+    expect(launcherStatus.get()).toBe('starting');
     const adapter = createCepAdapter();
     adapter.close!();
     expect(hide).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(4100);
-    expect(launcherStatus.get()).toBe('timeout');
-    expect(main.closeExtension).not.toHaveBeenCalled();
     start();
     const proc = spawn.mock.results[0].value;
     proc.stdout.write('ready\n');
     expect(proc.stdin.read().toString()).toBe('hide\n');
     proc.stdout.write('hidden\n');
     expect(main.closeExtension).not.toHaveBeenCalled();
+  });
+
+  it('closes the extension on Esc when the launcher handshake timed out', () => {
+    vi.useFakeTimers();
+    const { connect, main, events } = runtime();
+    const hide = vi.fn();
+    events.on('com.prequickapply.hotkey.hide', hide);
+    window.__adobe_cep__ = main;
+    connect();
+    vi.advanceTimersByTime(4100);
+    expect(launcherStatus.get()).toBe('timeout');
+    createCepAdapter().close!();
+    expect(hide).toHaveBeenCalledOnce();
+    expect(main.closeExtension).toHaveBeenCalledOnce();
+  });
+
+  it('closes the extension when a hide requested during startup never reaches a launcher', () => {
+    vi.useFakeTimers();
+    const { connect, main, events } = runtime();
+    const hide = vi.fn();
+    events.on('com.prequickapply.hotkey.hide', hide);
+    window.__adobe_cep__ = main;
+    connect();
+    createCepAdapter().close!();
+    expect(hide).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(4100);
+    expect(launcherStatus.get()).toBe('timeout');
+    expect(main.closeExtension).toHaveBeenCalledOnce();
+  });
+
+  it('re-arms the timeout for a late starting status after a timeout', () => {
+    vi.useFakeTimers();
+    const { connect, main, events } = runtime();
+    window.__adobe_cep__ = main;
+    connect();
+    vi.advanceTimersByTime(4100);
+    expect(launcherStatus.get()).toBe('timeout');
+    events.emit('com.prequickapply.hotkey.status', { extensionId: LAUNCHER, data: 'starting' });
+    expect(launcherStatus.get()).toBe('starting');
+    createCepAdapter().close!();
+    vi.advanceTimersByTime(4100);
+    expect(launcherStatus.get()).toBe('timeout');
+    expect(main.closeExtension).toHaveBeenCalledOnce();
   });
 
   it('sends hide from Windows panel.main before its launcher connection exists', () => {
