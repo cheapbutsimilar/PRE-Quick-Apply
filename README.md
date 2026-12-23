@@ -566,3 +566,9 @@ npm run build && npm run build:uxp && npm run release:package
 - **Undo** in CEP can take multiple steps. **Restore / Revert** handles blend, comparison and inspection. Use Premiere Undo for clip moves, trims, inserted footage or track creation.
 - **UXP adapter** covers quick apply and blend switching for one selected V2 clip only. Clip alignment, the inspection layer and split/wipe need the CEP build for now.
 - **matchNames** in the catalog are best-effort. Apply tries the language-independent ID first, then the display name. Use **Sync installed effects** for localized names.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+© 2026 cheapbutsimilar
